@@ -289,21 +289,29 @@ const ctx = {
 	inject: (services) => { optionalFollowDependencies.push(services); },
 	slots: {
 		inject: (slot, fn) => { registrations.push([slot, fn]); return () => {}; },
-		register: (options, component) => { registeredEntries.push({ options, component }); return () => {}; }
+		register: (options, component) => { const entry = { options, component }; registeredEntries.push(entry); return () => { entry.disposed = true; }; }
 	}
 };
 exports_.apply(ctx);
 assert.deepEqual(optionalFollowDependencies, [["sessions", "modelDirectories"]], "only optional follow dependencies may be requested");
-if (registrations.length !== 2) throw new Error(`expected sidebar and optional overlay slot injections, got ${registrations.length}`);
+if (registrations.length !== 4) throw new Error(`expected sidebar, overlay and optional navigation slots, got ${registrations.length}`);
 const registrationBySlot = new Map(registrations);
-if (!registrationBySlot.has("sidebar.footer.action") || !registrationBySlot.has("shell.overlay")) throw new Error("sidebar or overlay slot registration missing");
+for (const name of ["sidebar.footer.action", "shell.overlay", "main", "sidebar.panellist"]) if (!registrationBySlot.has(name)) throw new Error(`${name} slot injection missing`);
 for (const registerFn of registrationBySlot.values()) {
 	const disposer = registerFn();
 	if (typeof disposer !== "function") throw new Error("slot registration must return a disposer");
 }
 const sidebarEntry = registeredEntries.find((entry) => entry.options.name === "sidebar.footer.action");
 if (sidebarEntry?.options.id !== "usage-stats" || typeof sidebarEntry.component !== "function") throw new Error("sidebar action registration missing");
-console.log("apply ok, sidebar and overlay slots:", [...registrationBySlot.keys()].join(", "));
+assert.ok(registeredEntries.some((entry) => entry.options.name === "main" && entry.options.key === "usage-stats"));
+assert.equal(registeredEntries.some((entry) => entry.options.name === "sidebar.panellist"), false, "navigation starts opt-in");
+exports_.setNavigationEntry(true);
+const navEntry = registeredEntries.find((entry) => entry.options.name === "sidebar.panellist");
+assert.equal(navEntry?.options.id, "usage-stats", "navigation id must address the main key");
+exports_.setNavigationEntry(false);
+assert.equal(navEntry.disposed, true, "disabling navigation removes its row");
+storedValues.delete("@ychris12138/dsh-usage-stats:navigation-entry:v1");
+console.log("apply ok, sidebar, overlay and optional navigation slots:", [...registrationBySlot.keys()].join(", "));
 
 // Render the month heatmap with synthetic per-day data (calendar grid + colors).
 const { MonthHeatmap, DayDetail, buildMonthHeatmap } = exports_;
@@ -1174,7 +1182,7 @@ try {
 		assert.equal(storedValues.has(entryStorageKey), false, "typing, modifiers, repeats and handled keys must not change the entry preference");
 	}
 	await act(async () => { entryRenderer.root.findByProps({ "data-usage-stats-badge": true }).props.onClick(); await flushPanelEffects(); });
-	const preference = entryRenderer.root.findAllByType("input").find((input) => input.props.type === "checkbox" && input.parent.props.className === "usg_footerNote");
+	const preference = entryRenderer.root.findAllByType("input").find((input) => input.props["data-floating-entry"] === true);
 	assert.ok(preference, "an overlay-capable host must expose the explicit panel preference");
 	await act(async () => { preference.props.onChange({ target: { checked: true } }); await flushPanelEffects(); });
 	assert.equal(storedValues.get(entryStorageKey), "1");
@@ -1211,5 +1219,50 @@ try {
 	else storedValues.set(entryStorageKey, previousEntryPreference);
 }
 console.log("floating entry lifecycle, preference, shortcut and missing-slot fallback ok (simulated host)");
+
+// Navigation owns a portal target, not another data-fetching panel instance.
+{
+	const module = captured.factory((spec) => {
+		if (spec === "react") return react;
+		if (spec === "react/jsx-runtime") return jsxRuntime;
+		if (spec === "react-dom") return { createPortal: (node) => node };
+		if (spec === "@deepseek-ai/dsh-client-ui-primitives") return primitives;
+		throw new Error(`unexpected require: ${spec}`);
+	});
+	const entries = new Map();
+	const cleanup = [];
+	let usageCalls = 0;
+	globalThis.fetch = async (path) => {
+		const url = String(path);
+		if (url.split("?")[0].endsWith("/usage")) usageCalls += 1;
+		return responseFixture(url.includes("/providers") ? { ok: true, providers: providerFixture() }
+			: url.includes("/account") ? { ok: true, account: accountFixtureFor(path) }
+			: url.includes("/integrations/") ? { ok: true, integration: { available: false } } : usageFixture);
+	};
+	module.apply({ effect(fn) { const stop = fn(); if (typeof stop === "function") cleanup.push(stop); },
+		locale: { register: () => () => {}, bind: () => panelTranslate }, inject: () => {},
+		slots: { inject(name, fn) { const stop = fn(); if (typeof stop === "function") cleanup.push(stop); },
+			register(options, component) { entries.set(options.name, component); return () => entries.delete(options.name); } } });
+	const sidebar = entries.get("sidebar.footer.action"), main = entries.get("main");
+	const view = (selected) => react.createElement(react.Fragment, null,
+		react.createElement(sidebar, { key: "sidebar", wide: false, t: panelTranslate }),
+		selected && react.createElement(main, { key: "main" }));
+	let renderer;
+	try {
+		await act(async () => { renderer = TestRenderer.create(view(false), { createNodeMock: (element) => element.props["data-usage-stats-main"] ? {} : null }); await flushPanelEffects(); });
+		assert.equal(usageCalls, 0, "closed footer must not poll usage");
+		await act(async () => { renderer.update(view(true)); await flushPanelEffects(); });
+		assert.equal(renderer.root.findAllByProps({ "data-usage-stats-panel": true }).length, 1, "main view reuses a single detail panel");
+		assert.equal(renderer.root.findAllByProps({ "data-usage-stats-badge": true }).length, 1, "footer remains present");
+		assert.equal(usageCalls, 1, "opening navigation performs one initial usage query");
+		await act(async () => { renderer.update(view(false)); await flushPanelEffects(); });
+		assert.equal(renderer.root.findAllByProps({ "data-usage-stats-panel": true }).length, 0, "leaving navigation removes detail view");
+	} finally {
+		if (renderer) await act(async () => renderer.unmount());
+		for (const stop of cleanup.reverse()) stop();
+		globalThis.fetch = originalFetch;
+	}
+}
+console.log("optional navigation reuses the footer panel lifecycle ok (simulated host)");
 
 console.log("SMOKE TEST PASSED");

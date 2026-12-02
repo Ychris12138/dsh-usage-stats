@@ -608,6 +608,12 @@ if (!deepseekMarkup.includes("usg_accountCard") || !goMarkup.includes("usg_accou
 if (!deepseekMarkup.includes("data-account-mode=\"balance\"") || !deepseekMarkup.includes("DeepSeek") || deepseekMarkup.includes("progressbar")) throw new Error("DeepSeek must render only monetary balance data");
 if (!goMarkup.includes("data-account-mode=\"subscription\"") || !goMarkup.includes("OpenCode Go")) throw new Error("OpenCode Go must render the subscription account mode");
 if ((goMarkup.match(/role="progressbar"/g) ?? []).length !== 3 || !goMarkup.includes("width:12%")) throw new Error("OpenCode Go must render three quota meters");
+const kimiMonthlyMarkup = renderToStaticMarkup(react.createElement(ProviderAccountCard, {
+	provider: { id: "kimi-coding", displayName: "Kimi", accountMode: "subscription", adapter: "kimi-token-plan" },
+	account: { mode: "subscription", status: "ok", windows: [{ kind: "monthly", usedPercent: 60, remainingPercent: 40 }] },
+	accountLoading: false, accountError: null, translate: translateAccount, onRetry: () => {}
+}));
+assert.match(kimiMonthlyMarkup, /subscription\.window\.kimiMonthly/, "Kimi's monthly total must be identified as shared membership quota");
 const limitedMarkup = renderToStaticMarkup(react.createElement(ProviderAccountCard, {
 	provider: { id: "opencode-go", displayName: "OpenCode Go", accountMode: "subscription" },
 	account: { ...goSubscription, mode: "subscription", windows: [{ kind: "session", usedPercent: 20, remainingPercent: 80, limited: true }] },

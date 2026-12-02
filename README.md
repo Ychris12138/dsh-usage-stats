@@ -130,6 +130,8 @@ npx --yes github:Ychris12138/dsh-usage-stats --no-enable
 | CodeArts 系反代（`dsh-codearts-auth`） | 订阅 | 宿主插件账号池；本插件不读取 AK/SK | `creditBalance.creditsBalances()`（进程内） |
 | General / Declarative | 余额或订阅 | 配置中的 credential ref | 受限 GET + JSON |
 
+Kimi Code 的额度接口可能返回旧版用量字段，也可能返回[官方客户端识别的命名窗口](https://github.com/MoonshotAI/kimi-code/blob/075e84837caa06525106b2ee91a48f25619baad3/packages/oauth/src/managed-usage.ts)。只有响应明确包含有效的会员月度总额度时，插件才显示月窗口；普通 API Key 是否能取得该字段尚未实测确认。未显示时，可在 [Kimi 会员订阅页面](https://www.kimi.com/membership/subscription?tab=quota)查看月度额度。月度总额与 Kimi Code 的 5 小时窗口口径不同，不应互相替代。
+
 DSH 注册表仅返回路由 ID、未提供连接字段时，`minimax` 默认读取 `MINIMAX_API_KEY` 并请求全球区，`minimax-cn` 默认读取 `MINIMAX_CN_API_KEY` 并请求中国区。两条默认凭据不会互相回退。显式 `credentialRef` / provider `apiKeyEnv` 仍优先，引用缺失时不会借用默认 Key；自定义路由、provider endpoint 或自定义 `usageBaseURL` 不会自动继承这些凭据。这里显示的是 Coding Plan 订阅额度，不代表支持任意 MiniMax API 钱包余额或 Providers Hub 的 MiniMax Code 账号池。
 
 MiniMax 区域优先级为 `monitors.<id>.region` > `MINIMAX_API_REGION` > route/baseURL/credential ref 推断。中国区与全球区凭据请匹配相应区域；明确区域的请求不会因 1004/2049 拒绝而切到另一区域，显式 `usageBaseURL` 仍只访问指定地址。

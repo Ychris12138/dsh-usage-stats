@@ -116,7 +116,7 @@ npx --yes github:Ychris12138/dsh-usage-stats --no-enable
 | Moonshot / Kimi API | 余额 | provider `apiKeyEnv` | `/v1/users/me/balance` |
 | OpenCode Go | 订阅 | `OPENCODE_API_KEY`，兼容旧 `OPENCODE_GO_API_KEY` | `/inference/go/v1/usage`（兼容旧 `/zen/go/v1/usage`） |
 | Z.ai / 智谱 | 订阅 | 全球区 `ZAI_API_KEY`；中国区 `ZAI_CODING_CN_API_KEY` | Coding Plan quota/subscription |
-| Kimi For Coding | 订阅 | `KIMI_API_KEY` | `/coding/v1/usages` |
+| Kimi For Coding | 订阅 | `KIMI_API_KEY`；仅 `kimi-coding` 无连接元数据时默认 `KIMI_CODING_API_KEY` | `/coding/v1/usages` |
 | MiniMax Coding Plan | 订阅 | 全球区 `MINIMAX_API_KEY`；中国区 `MINIMAX_CN_API_KEY` | `/v1/token_plan/remains` |
 | 千问 Token Plan 个人版（实验性） | 订阅 | 千问官方授权，DSH 本机凭据服务保存 | 千问官方 CLI 所用的个人版订阅与用量接口 |
 | Ollama 云 | 订阅 | `OLLAMA_API_KEY` | `/api/usage`（5小时 + 周窗口） |
@@ -515,7 +515,7 @@ Optional account setup (never handle secret values yourself):
 - OpenRouter account balance requires OPENROUTER_MANAGEMENT_KEY, not the inference key.
 - OpenCode Go uses DSH's OPENCODE_API_KEY, retains the legacy OPENCODE_GO_API_KEY fallback, and can reuse a legacy local auth.json when no explicit reference was selected.
 - Z.ai uses ZAI_API_KEY; China accounts may set ZAI_API_REGION=bigmodel-cn.
-- Kimi and MiniMax use KIMI_API_KEY and MINIMAX_API_KEY.
+- Kimi and MiniMax use KIMI_API_KEY and MINIMAX_API_KEY. An id-only `kimi-coding` Host route defaults to `KIMI_CODING_API_KEY`; explicit monitor/provider references win, and custom endpoints must name their own credential. No monthly quota is inferred from a 5-hour window.
 - Never ask me to paste a key or browser cookie into chat.
 
 Optional monitor setup:

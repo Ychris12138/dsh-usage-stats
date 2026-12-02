@@ -1,20 +1,20 @@
-# v0.3.8 release checklist
+# v0.3.9 发布检查
 
-## Preparation
+## 候选与范围
 
-- [x] Include #159, #163 and the #161 display work with independent unit preference.
-- [x] Preserve #133 as a separate draft, and describe #74 / #140 / #162 acceptance limits.
-- [ ] Validate final source with static checks and all 16 test suites.
-- [ ] Freeze clean source and compare every packed file to the commit.
-- [ ] Verify installation in an isolated DSH profile and save the results.
-- [ ] Prepare draft GitHub Release and assets without a public tag.
+- [x] 候选整合 #166（含 #167）、#169、#170 / #171、#172、#175 和 #177。
+- [ ] 复核 12 月 2 日新增的 Moonshot CN 币种与 Kimi id-only 凭据修订（#179 / #180 / #181 / #182），以最新 head 的回归与重新冻结包为准；Kimi 月额度仍待证据。
+- [ ] 在最终提交上重新运行完整检查与测试，核对 GitHub Actions。
+- [ ] 在最终提交上重新打包，逐文件核对并冻结安装包及哈希；此前提交 `06808d9` 的包和 CI 不再代表当前候选。
+- [ ] 在隔离 profile 中验证安装和升级；在用户允许使用电脑后检查 Desktop 实际界面、授权和账户状态。
+- [ ] 核对 #171 的真实 Web 账户结果，并验证 #175 的 DS Bot 版本来源与账号状态；只记录版本、profile、版本来源和状态，不记录凭据或余额金额。
+- [ ] 核查 DS Bot Windows Desktop 的备用入口、快捷键、偏好保存及 DeepSeek Account 失败重试（#174）；隔离 DS Bot 0.3.8 / DSH Web 0.2.3-alpha.2 已验证备用入口点击和侧栏折叠。#176 已验证 DSH Web 0.2.3-alpha.2 + dsh-chat-import 0.26.8 两入口展开与折叠；其他宿主、三个以上入口及动态卸载仍待验证。
+- [ ] 核查 #178 导航页在目标 Desktop、窄屏、主题切换及多插件环境下的显示与卸载；隔离 Web `0.2.3-alpha.2` 的基本入口、切换及偏好已验证。
+- [ ] 跟踪 #162 原环境复核、OpenCode Go 和方舟真实订阅对账（#140 / #74）、千问其他套餐和到期状态。
+- [ ] #168 的通知对象仍待澄清；#133 仍依赖上游响应级事件，二者未作为完成的功能纳入本版。
 
-## npm and closeout
+## 发布顺序
 
-- [ ] Maintainer publishes the exact frozen tarball.
-- [ ] Verify official npm identity, latest, integrity and downloaded bytes.
-- [ ] Fast-forward main to the frozen source and verify the public market catalog.
-- [ ] Tag the exact source and publish the prepared GitHub Release.
-- [ ] Verify real provider accounts separately; retain open issues until their acceptance criteria are met.
-
-The package checklist is frozen with the source. Record subsequent results in the external release manifest.
+1. 保留线上市场在当前稳定版本。构建冻结包后，将精确版本和 SHA-512 integrity 写入 `.github/release-integrity.json`；Pages 部署仅在 npm 包已发布且完整性一致时继续。
+2. 全部必要验证完成后，由维护者发布最终冻结的 npm tarball；从公开 registry 核验精确版本、完整性及下载包。
+3. 只有 npm 确认可用且完整性一致时才更新市场目录；如发布提交已提前合并，手动重新运行 Pages 工作流。验证市场返回同一精确版本，再完成 tag 和 GitHub Release。

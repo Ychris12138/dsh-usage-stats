@@ -135,7 +135,10 @@ const noLocalAuth = {
 			assert.equal(calls[1], "https://opencode.ai/zen/go/v1/usage");
 			assert.equal(account.status, "ok");
 			assert.equal(account.windows[0].usedPercent, 0.5, "API percentages below 1 are not ratios");
-		} else assert.equal(account.status, status === 429 ? "rate-limited" : status === 500 ? "unavailable" : "unauthorized");
+		} else {
+			assert.equal(account.status, status === 429 ? "rate-limited" : status === 500 || status === 403 ? "unavailable" : "unauthorized");
+			if (status === 403) assert.equal(account.reason, "opencode-go-access-denied");
+		}
 	}
 	console.log("OpenCode migrated endpoint compatibility, current key precedence and no authentication retry ok");
 }
@@ -215,6 +218,37 @@ const noLocalAuth = {
 	]);
 	assert.equal(JSON.stringify(kimi).includes(secret), false);
 	console.log("Kimi token plan normalization ok");
+}
+
+{
+	// Fixture matches the named fields parsed by the official managed client;
+	// it does not assume that an API key actually receives membership data.
+	const key = "synthetic-kimi-key";
+	const collect = async (body) => collectSubscription("kimi", credentials({ KIMI_API_KEY: key }), {}, {
+		now: () => now, fetch: async () => ({ ok: true, status: 200, json: async () => body })
+	});
+	const result = await collect({ usages: {
+		limit_5h: { used_ratio: 0.25, reset_time: "2026-12-02T08:00:00Z" },
+		limit_7d: { used_ratio: "0.4" },
+		limit_month_total: { used_ratio: 0.6, reset_time: "2027-01-01T00:00:00Z" },
+		limit_month_code: { used_ratio: 0.2 }
+	} });
+	assert.equal(result.status, "ok");
+	assert.deepEqual(result.windows.map(({ kind, usedPercent, remainingPercent }) => [kind, usedPercent, remainingPercent]), [
+		["session", 25, 75], ["weekly", 40, 60], ["monthly", 60, 40]
+	]);
+	assert.equal(result.windows[2].resetsAt, "2027-01-01T00:00:00.000Z");
+	assert.equal(result.windows.length, 3, "monthly Code contribution is not an extra quota window");
+	const withoutMonth = await collect({ usages: { limit_5h: { used_ratio: 0 }, limit_month_code: { used_ratio: 0.2 } } });
+	assert.deepEqual(withoutMonth.windows.map((window) => window.kind), ["session"], "missing total must not become a fabricated month");
+	const invalid = await collect({ usages: { limit_5h: { used_ratio: 1.2 }, limit_7d: { used_ratio: -0.1 }, limit_month_total: { used_ratio: "" } } });
+	assert.equal(invalid.status, "invalid-response");
+	assert.deepEqual(invalid.windows, []);
+	const mixed = await collect({ data: { usages: { limit_5h: { used_ratio: 0.1 } },
+		limits: [{ detail: { limit: 100, remaining: 20 } }], usage: { limit: 100, remaining: 75 } } });
+	assert.deepEqual(mixed.windows.map(({ kind, usedPercent }) => [kind, usedPercent]), [["session", 10], ["weekly", 25]], "named values take precedence and legacy windows remain compatible");
+	assert.ok(!JSON.stringify(result).includes(key));
+	console.log("Kimi named usage windows and optional shared monthly quota ok");
 }
 
 {

@@ -18,4 +18,5 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      - run: node .github/scripts/test-catalog-published.mjs
       - run: npm test

@@ -78,3 +78,16 @@ for (const test of [
 	assert.ok(!JSON.stringify([view, account]).includes("synthetic-"), "credentials stay out of public snapshots");
 }
 console.log("Kimi id-only discovery/query, explicit references, custom isolation and HTTP failures ok");
+
+{
+	const service = createAccountService({ credentials: credentials({ KIMI_CODING_API_KEY: "synthetic-kimi-key" }),
+		getProviders: () => [{ id: "kimi-coding" }], config: validateAccountConfig(),
+		deps: { includeLegacyProviders: false, fetch: async () => response({ usages: {
+			limit_5h: { used_ratio: 0.2 }, limit_month_total: { used_ratio: 0.65, reset_time: "2027-01-01T00:00:00Z" }
+		} }) } });
+	const account = await service.get("kimi-coding", { force: true });
+	assert.equal(account.status, "ok");
+	assert.deepEqual(account.windows.map(({ kind, remainingPercent }) => [kind, remainingPercent]), [["session", 80], ["monthly", 35]]);
+	assert.ok(!JSON.stringify(account).includes("synthetic-kimi-key"));
+}
+console.log("Kimi named monthly total reaches the account snapshot without credential exposure ok");

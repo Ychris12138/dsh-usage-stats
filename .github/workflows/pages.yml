@@ -30,6 +30,9 @@ jobs:
       - name: Validate catalog metadata
         run: npm run check:release
 
+      - name: Verify published npm package and integrity
+        run: node .github/scripts/check-catalog-published.mjs
+
       - name: Build static catalog site
         shell: bash
         run: |

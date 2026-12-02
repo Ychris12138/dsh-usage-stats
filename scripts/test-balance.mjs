@@ -185,4 +185,27 @@ function jsonResponse(value, status = 200) {
 
 delete globalThis.fetch;
 assert.deepEqual(supportedBalanceSchemes().sort(), ["deepseek", "moonshot", "openrouter", "orcarouter", "zai"]);
+
+// Moonshot's official CN endpoint omits currency; do not infer it for relays.
+{
+	const response = (currency) => async () => ({
+		ok: true, status: 200,
+		json: async () => ({ data: { available_balance: 65, cash_balance: 50, voucher_balance: 15, currency } })
+	});
+	for (const [url, supplied, expected] of [
+		["https://api.moonshot.cn/v1", undefined, "CNY"],
+		["https://api.moonshot.cn", "USD", "USD"],
+		["https://api.moonshot.cn", " ", "CNY"],
+		["https://api.moonshot.ai", undefined, undefined],
+		["https://relay.example.com", undefined, undefined]
+	]) {
+		const result = await queryBalance("moonshot", url, "dummy-key", 15000, response(supplied));
+		assert.equal(result.currency, expected, url);
+		assert.equal(result.total, 65);
+		assert.equal(result.granted, 15);
+		assert.equal(result.toppedUp, 50);
+	}
+	console.log("moonshot currency fallbacks ok");
+}
+
 console.log("BALANCE TESTS PASSED");

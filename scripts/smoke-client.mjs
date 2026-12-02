@@ -60,7 +60,7 @@ const localStorage = {
 	removeItem: (key) => { storedValues.delete(key); }
 };
 globalThis.window = { __ModuleLoader__: { load: (entry) => { captured = entry; } }, localStorage };
-globalThis.document = { querySelector: () => null, createElement: () => ({ dataset: {}, appendChild: () => {} }), head: { appendChild: () => {} } };
+globalThis.document = { body: {}, querySelector: () => null, createElement: () => ({ dataset: {}, appendChild: () => {} }), head: { appendChild: () => {} } };
 
 const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "lib", "client.js"), "utf8");
 if (!source.includes("/api/usage-stats/account")) throw new Error("client must use the unified account endpoint");
@@ -1143,10 +1143,11 @@ globalThis.fetch = async (path) => responseFixture(String(path).includes("/provi
 	: usageFixture);
 const badgeCountOf = (renderer) => renderer.root.findAllByProps({ "data-usage-stats-badge": true }).length;
 function entryHarness(hasOverlay) {
+	const portals = [];
 	const module = captured.factory((spec) => {
 		if (spec === "react") return react;
 		if (spec === "react/jsx-runtime") return jsxRuntime;
-		if (spec === "react-dom") return { createPortal: (node) => node };
+		if (spec === "react-dom") return { createPortal: (node, target) => { portals.push({ node, target }); return node; } };
 		if (spec === "@deepseek-ai/dsh-client-ui-primitives") return primitives;
 		throw new Error(`unexpected require: ${spec}`);
 	});
@@ -1162,6 +1163,7 @@ function entryHarness(hasOverlay) {
 		}
 	});
 	return {
+		portals,
 		view(overlay = hasOverlay) { return react.createElement(react.Fragment, null,
 			react.createElement(entries.get("sidebar.footer.action"), { key: "sidebar", wide: false, t: panelTranslate }),
 			overlay && hasOverlay && react.createElement(entries.get("shell.overlay"), { key: "overlay", t: panelTranslate })); },
@@ -1194,6 +1196,7 @@ try {
 	assert.equal(storedValues.get(entryStorageKey), "1");
 	assert.equal(badgeCountOf(entryRenderer), 1, "enabling the preference must replace, not duplicate, the entry");
 	assert.equal(entryRenderer.root.findAllByProps({ className: "usg_layer usg_rail usg_floating" }).length, 1);
+	assert.ok(harness.portals.some(({ node, target }) => node?.props?.floating === true && target === document.body), "floating entry must portal to body instead of remaining inside a host stacking context");
 	assert.equal(entryKey().defaultPrevented, true);
 	assert.equal(storedValues.get(entryStorageKey), "0", "shortcut must return to the sidebar");
 	entryKey();

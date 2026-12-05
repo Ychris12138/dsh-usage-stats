@@ -266,6 +266,15 @@ const markup = renderToStaticMarkup(react.createElement(UsageStatsPanel, { wide:
 if (!markup.includes("用量/余额") && !markup.includes("panel.badge")) throw new Error("badge label missing from markup");
 const railMarkup = renderToStaticMarkup(react.createElement(UsageStatsPanel, { wide: false, t: (key) => key }));
 if (!railMarkup.includes("usg_rail") || !railMarkup.includes("data-usage-stats-badge")) throw new Error("collapsed rail must retain the sidebar Usage Stats action");
+assert.ok(!markup.includes("usg_dsbot"), "ordinary DSH must retain its own appearance");
+window.dshBot = { registerTheme() {} };
+window.getComputedStyle = () => ({ getPropertyValue: () => "#123456" });
+const dsBotMarkup = renderToStaticMarkup(react.createElement(UsageStatsPanel, { wide: false, floating: true, t: (key) => key }));
+assert.ok(dsBotMarkup.includes("usg_dsbot"), "the documented DS Bot theme registry enables the scoped appearance");
+window.getComputedStyle = () => ({ getPropertyValue: () => "" });
+assert.ok(!renderToStaticMarkup(react.createElement(UsageStatsPanel, { wide: false, t: (key) => key })).includes("usg_dsbot"), "missing theme tokens must leave the DSH appearance intact");
+delete window.getComputedStyle;
+delete window.dshBot;
 console.log("sidebar render ok, wide/rail markup:", markup.length, railMarkup.length);
 
 // The same panel against the other supported primitive surfaces: the 0.1.7 icon
@@ -308,9 +317,11 @@ assert.deepEqual(optionalFollowDependencies, [["sessions", "modelDirectories"]],
 if (registrations.length !== 4) throw new Error(`expected sidebar, overlay and optional navigation slots, got ${registrations.length}`);
 const registrationBySlot = new Map(registrations);
 for (const name of ["sidebar.footer.action", "shell.overlay", "main", "sidebar.panellist"]) if (!registrationBySlot.has(name)) throw new Error(`${name} slot injection missing`);
+const registrationDisposers = [];
 for (const registerFn of registrationBySlot.values()) {
 	const disposer = registerFn();
 	if (typeof disposer !== "function") throw new Error("slot registration must return a disposer");
+	registrationDisposers.push(disposer);
 }
 const sidebarEntry = registeredEntries.find((entry) => entry.options.name === "sidebar.footer.action");
 if (sidebarEntry?.options.id !== "usage-stats" || typeof sidebarEntry.component !== "function") throw new Error("sidebar action registration missing");
@@ -322,6 +333,7 @@ assert.equal(navEntry?.options.id, "usage-stats", "navigation id must address th
 exports_.setNavigationEntry(false);
 assert.equal(navEntry.disposed, true, "disabling navigation removes its row");
 storedValues.delete("@ychris12138/dsh-usage-stats:navigation-entry:v1");
+for (const dispose of registrationDisposers.reverse()) dispose();
 console.log("apply ok, sidebar, overlay and optional navigation slots:", [...registrationBySlot.keys()].join(", "));
 
 // Render the month heatmap with synthetic per-day data (calendar grid + colors).
@@ -1135,6 +1147,38 @@ assert.equal(readSelectedProvider(localStorage), "opencode-go", "a rejected muta
 assert.equal(storedWrites.slice(failedStorageStart).some(([, value]) => value === ORCAROUTER_ADD_SENTINEL), false);
 assert.equal(failedRenderer.root.findAllByProps({ "data-orcarouter-action-error": true }).length, 1, "a rejected mutation must expose one lightweight inline error");
 await act(async () => { failedRenderer.unmount(); });
+
+// DS Bot can start after this plugin or be disabled without a page reload.
+// Its theme registry controls only our own surfaces, including the portal.
+const previousThemeInterval = window.setInterval;
+const previousThemeClearInterval = window.clearInterval;
+let themeTick = null;
+let themeTimerCleared = false;
+window.setInterval = (fn, delay) => { if (delay === 1000) themeTick = fn; return delay; };
+window.clearInterval = (id) => { if (id === 1000) themeTimerCleared = true; };
+let themeRenderer;
+try {
+	await act(async () => { themeRenderer = TestRenderer.create(react.createElement(UsageStatsPanel, { wide: false, floating: true, t: panelTranslate })); await flushPanelEffects(); });
+	const layer = () => themeRenderer.root.findAll((node) => typeof node.props.className === "string" && node.props.className.includes("usg_layer"))[0];
+	assert.ok(!layer().props.className.includes("usg_dsbot"));
+	window.dshBot = { registerTheme() {} };
+	window.getComputedStyle = () => ({ getPropertyValue: () => "#123456" });
+	await act(async () => { themeTick(); });
+	assert.ok(layer().props.className.includes("usg_dsbot"), "a later DS Bot startup must update the appearance");
+	await act(async () => { themeRenderer.root.findByProps({ "data-usage-stats-badge": true }).props.onClick(); await flushPanelEffects(); });
+	assert.ok(themeRenderer.root.findByProps({ "data-usage-stats-panel": true }).props.className.includes("usg_dsbot"), "the portaled panel must use DS Bot appearance too");
+	delete window.dshBot;
+	await act(async () => { themeTick(); });
+	assert.ok(!layer().props.className.includes("usg_dsbot"), "disabling DS Bot must restore the ordinary appearance");
+	assert.ok(!themeRenderer.root.findByProps({ "data-usage-stats-panel": true }).props.className.includes("usg_dsbot"));
+} finally {
+	if (themeRenderer) await act(async () => { themeRenderer.unmount(); });
+	delete window.dshBot;
+	delete window.getComputedStyle;
+	window.setInterval = previousThemeInterval;
+	window.clearInterval = previousThemeClearInterval;
+}
+assert.ok(themeTimerCleared, "host detection must stop when the panel unmounts");
 globalThis.fetch = originalFetch;
 
 console.log("sidebar-only panel, persistence, and OrcaRouter setup policy ok");
@@ -1163,20 +1207,22 @@ function entryHarness(hasOverlay) {
 		throw new Error(`unexpected require: ${spec}`);
 	});
 	const entries = new Map();
+	const optionsBySlot = new Map();
 	const cleanups = [];
 	module.apply({
 		effect(fn) { const cleanup = fn(); if (typeof cleanup === "function") cleanups.push(cleanup); },
 		locale: { register: () => () => {} },
 		inject: () => {},
 		slots: {
-			inject(name, register) { if (name !== "shell.overlay" || hasOverlay) register(); },
-			register(options, component) { entries.set(options.name, component); return () => {}; }
+			inject(name, register) { if (name !== "shell.overlay" || hasOverlay) { const dispose = register(); if (typeof dispose === "function") cleanups.push(dispose); } },
+			register(options, component) { entries.set(options.name, component); optionsBySlot.set(options.name, options); return () => {}; }
 		}
 	});
 	return {
 		portals,
-		view(overlay = hasOverlay) { return react.createElement(react.Fragment, null,
-			react.createElement(entries.get("sidebar.footer.action"), { key: "sidebar", wide: false, t: panelTranslate }),
+		optionsBySlot,
+		view(overlay = hasOverlay, wide = false) { return react.createElement(react.Fragment, null,
+			react.createElement(entries.get("sidebar.footer.action"), { key: "sidebar", wide, t: panelTranslate }),
 			overlay && hasOverlay && react.createElement(entries.get("shell.overlay"), { key: "overlay", t: panelTranslate })); },
 		dispose() { for (const cleanup of cleanups.reverse()) cleanup(); }
 	};
@@ -1229,6 +1275,54 @@ try {
 	harness.dispose(); harness = entryHarness(true);
 	await act(async () => { entryRenderer = TestRenderer.create(harness.view()); await flushPanelEffects(); });
 	assert.equal(entryRenderer.root.findAllByProps({ className: "usg_layer usg_rail usg_floating" }).length, 1, "fresh module must restore the persisted preference");
+	await act(async () => entryRenderer.unmount()); entryRenderer = null;
+	harness.dispose(); harness = null;
+
+	// With DS Bot installed, its Bot surface owns the floating fallback; Agent
+	// mode restores the native entry without changing the saved preference.
+	const oldInterval = window.setInterval, oldClearInterval = window.clearInterval, oldComputedStyle = window.getComputedStyle;
+	let botMode = true, surfaceTick = null;
+	window.dshBot = { registerTheme() {} };
+	window.getComputedStyle = () => ({ getPropertyValue: () => botMode ? "#123456" : "" });
+	window.setInterval = (fn, delay) => { if (delay === 1000) surfaceTick = fn; return delay; };
+	window.clearInterval = () => {};
+	try {
+		storedValues.set(entryStorageKey, "1");
+		harness = entryHarness(true);
+		await act(async () => { entryRenderer = TestRenderer.create(harness.view(true, true)); await flushPanelEffects(); });
+		const layers = () => entryRenderer.root.findAll((node) => typeof node.props?.className === "string" && node.props.className.includes("usg_layer"));
+		assert.equal(badgeCountOf(entryRenderer), 1);
+		assert.ok(layers()[0].props.className.includes("usg_floating"), "Bot mode should show the saved floating entry");
+		await act(async () => { entryRenderer.root.findByProps({ "data-usage-stats-badge": true }).props.onClick(); await flushPanelEffects(); });
+		assert.equal(entryRenderer.root.findAllByProps({ "data-usage-stats-panel": true }).length, 1);
+		botMode = false;
+		await act(async () => { surfaceTick(); await flushPanelEffects(); });
+		assert.equal(badgeCountOf(entryRenderer), 1, "Agent mode should show exactly one native entry");
+		assert.ok(!layers()[0].props.className.includes("usg_floating"), "Agent mode must remove the floating entry");
+		assert.ok(layers()[0].props.className.includes("usg_classicStack"), "wide Agent mode gives the usage entry its own row");
+		assert.ok(harness.optionsBySlot.get("sidebar.footer.action").order < -300, "classic entry must precede DS Bot return in DOM and keyboard order");
+		assert.equal(entryRenderer.root.findAllByProps({ "data-usage-stats-panel": true }).length, 0, "switching modes must close the floating panel");
+		assert.equal(storedValues.get(entryStorageKey), "1", "switching modes must preserve the floating preference");
+		await act(async () => { entryRenderer.update(harness.view(true, false)); await flushPanelEffects(); });
+		assert.ok(!layers()[0].props.className.includes("usg_classicStack"), "the narrow sidebar must not use the full-width row");
+		await act(async () => { entryRenderer.update(harness.view(true, true)); await flushPanelEffects(); });
+		botMode = true;
+		await act(async () => { surfaceTick(); await flushPanelEffects(); });
+		assert.equal(badgeCountOf(entryRenderer), 1);
+		assert.ok(layers()[0].props.className.includes("usg_floating"), "returning to Bot mode should restore the floating entry");
+		assert.equal(harness.optionsBySlot.get("sidebar.footer.action").order, 10, "leaving classic mode restores the normal slot order");
+		delete window.dshBot;
+		await act(async () => { surfaceTick(); await flushPanelEffects(); });
+		assert.ok(layers()[0].props.className.includes("usg_floating"), "a regular DSH host keeps the user's explicit floating preference");
+		assert.ok(!layers()[0].props.className.includes("usg_classicStack"), "ordinary DSH must not use the DS Bot classic row");
+	} finally {
+		if (entryRenderer) { await act(async () => entryRenderer.unmount()); entryRenderer = null; }
+		harness?.dispose(); harness = null;
+		delete window.dshBot;
+		window.getComputedStyle = oldComputedStyle;
+		window.setInterval = oldInterval;
+		window.clearInterval = oldClearInterval;
+	}
 } finally {
 	if (entryRenderer) await act(async () => entryRenderer.unmount());
 	harness?.dispose();

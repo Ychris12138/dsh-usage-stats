@@ -317,9 +317,11 @@ assert.deepEqual(optionalFollowDependencies, [["sessions", "modelDirectories"]],
 if (registrations.length !== 4) throw new Error(`expected sidebar, overlay and optional navigation slots, got ${registrations.length}`);
 const registrationBySlot = new Map(registrations);
 for (const name of ["sidebar.footer.action", "shell.overlay", "main", "sidebar.panellist"]) if (!registrationBySlot.has(name)) throw new Error(`${name} slot injection missing`);
+const registrationDisposers = [];
 for (const registerFn of registrationBySlot.values()) {
 	const disposer = registerFn();
 	if (typeof disposer !== "function") throw new Error("slot registration must return a disposer");
+	registrationDisposers.push(disposer);
 }
 const sidebarEntry = registeredEntries.find((entry) => entry.options.name === "sidebar.footer.action");
 if (sidebarEntry?.options.id !== "usage-stats" || typeof sidebarEntry.component !== "function") throw new Error("sidebar action registration missing");
@@ -331,6 +333,7 @@ assert.equal(navEntry?.options.id, "usage-stats", "navigation id must address th
 exports_.setNavigationEntry(false);
 assert.equal(navEntry.disposed, true, "disabling navigation removes its row");
 storedValues.delete("@ychris12138/dsh-usage-stats:navigation-entry:v1");
+for (const dispose of registrationDisposers.reverse()) dispose();
 console.log("apply ok, sidebar, overlay and optional navigation slots:", [...registrationBySlot.keys()].join(", "));
 
 // Render the month heatmap with synthetic per-day data (calendar grid + colors).
@@ -1204,18 +1207,20 @@ function entryHarness(hasOverlay) {
 		throw new Error(`unexpected require: ${spec}`);
 	});
 	const entries = new Map();
+	const optionsBySlot = new Map();
 	const cleanups = [];
 	module.apply({
 		effect(fn) { const cleanup = fn(); if (typeof cleanup === "function") cleanups.push(cleanup); },
 		locale: { register: () => () => {} },
 		inject: () => {},
 		slots: {
-			inject(name, register) { if (name !== "shell.overlay" || hasOverlay) register(); },
-			register(options, component) { entries.set(options.name, component); return () => {}; }
+			inject(name, register) { if (name !== "shell.overlay" || hasOverlay) { const dispose = register(); if (typeof dispose === "function") cleanups.push(dispose); } },
+			register(options, component) { entries.set(options.name, component); optionsBySlot.set(options.name, options); return () => {}; }
 		}
 	});
 	return {
 		portals,
+		optionsBySlot,
 		view(overlay = hasOverlay, wide = false) { return react.createElement(react.Fragment, null,
 			react.createElement(entries.get("sidebar.footer.action"), { key: "sidebar", wide, t: panelTranslate }),
 			overlay && hasOverlay && react.createElement(entries.get("shell.overlay"), { key: "overlay", t: panelTranslate })); },
@@ -1295,6 +1300,7 @@ try {
 		assert.equal(badgeCountOf(entryRenderer), 1, "Agent mode should show exactly one native entry");
 		assert.ok(!layers()[0].props.className.includes("usg_floating"), "Agent mode must remove the floating entry");
 		assert.ok(layers()[0].props.className.includes("usg_classicStack"), "wide Agent mode gives the usage entry its own row");
+		assert.ok(harness.optionsBySlot.get("sidebar.footer.action").order < -300, "classic entry must precede DS Bot return in DOM and keyboard order");
 		assert.equal(entryRenderer.root.findAllByProps({ "data-usage-stats-panel": true }).length, 0, "switching modes must close the floating panel");
 		assert.equal(storedValues.get(entryStorageKey), "1", "switching modes must preserve the floating preference");
 		await act(async () => { entryRenderer.update(harness.view(true, false)); await flushPanelEffects(); });
@@ -1304,6 +1310,7 @@ try {
 		await act(async () => { surfaceTick(); await flushPanelEffects(); });
 		assert.equal(badgeCountOf(entryRenderer), 1);
 		assert.ok(layers()[0].props.className.includes("usg_floating"), "returning to Bot mode should restore the floating entry");
+		assert.equal(harness.optionsBySlot.get("sidebar.footer.action").order, 10, "leaving classic mode restores the normal slot order");
 		delete window.dshBot;
 		await act(async () => { surfaceTick(); await flushPanelEffects(); });
 		assert.ok(layers()[0].props.className.includes("usg_floating"), "a regular DSH host keeps the user's explicit floating preference");

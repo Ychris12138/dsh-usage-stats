@@ -1270,6 +1270,47 @@ try {
 	harness.dispose(); harness = entryHarness(true);
 	await act(async () => { entryRenderer = TestRenderer.create(harness.view()); await flushPanelEffects(); });
 	assert.equal(entryRenderer.root.findAllByProps({ className: "usg_layer usg_rail usg_floating" }).length, 1, "fresh module must restore the persisted preference");
+	await act(async () => entryRenderer.unmount()); entryRenderer = null;
+	harness.dispose(); harness = null;
+
+	// With DS Bot installed, its Bot surface owns the floating fallback; Agent
+	// mode restores the native entry without changing the saved preference.
+	const oldInterval = window.setInterval, oldClearInterval = window.clearInterval, oldComputedStyle = window.getComputedStyle;
+	let botMode = true, surfaceTick = null;
+	window.dshBot = { registerTheme() {} };
+	window.getComputedStyle = () => ({ getPropertyValue: () => botMode ? "#123456" : "" });
+	window.setInterval = (fn, delay) => { if (delay === 1000) surfaceTick = fn; return delay; };
+	window.clearInterval = () => {};
+	try {
+		storedValues.set(entryStorageKey, "1");
+		harness = entryHarness(true);
+		await act(async () => { entryRenderer = TestRenderer.create(harness.view()); await flushPanelEffects(); });
+		const layers = () => entryRenderer.root.findAll((node) => typeof node.props?.className === "string" && node.props.className.includes("usg_layer"));
+		assert.equal(badgeCountOf(entryRenderer), 1);
+		assert.ok(layers()[0].props.className.includes("usg_floating"), "Bot mode should show the saved floating entry");
+		await act(async () => { entryRenderer.root.findByProps({ "data-usage-stats-badge": true }).props.onClick(); await flushPanelEffects(); });
+		assert.equal(entryRenderer.root.findAllByProps({ "data-usage-stats-panel": true }).length, 1);
+		botMode = false;
+		await act(async () => { surfaceTick(); await flushPanelEffects(); });
+		assert.equal(badgeCountOf(entryRenderer), 1, "Agent mode should show exactly one native entry");
+		assert.ok(!layers()[0].props.className.includes("usg_floating"), "Agent mode must remove the floating entry");
+		assert.equal(entryRenderer.root.findAllByProps({ "data-usage-stats-panel": true }).length, 0, "switching modes must close the floating panel");
+		assert.equal(storedValues.get(entryStorageKey), "1", "switching modes must preserve the floating preference");
+		botMode = true;
+		await act(async () => { surfaceTick(); await flushPanelEffects(); });
+		assert.equal(badgeCountOf(entryRenderer), 1);
+		assert.ok(layers()[0].props.className.includes("usg_floating"), "returning to Bot mode should restore the floating entry");
+		delete window.dshBot;
+		await act(async () => { surfaceTick(); await flushPanelEffects(); });
+		assert.ok(layers()[0].props.className.includes("usg_floating"), "a regular DSH host keeps the user's explicit floating preference");
+	} finally {
+		if (entryRenderer) { await act(async () => entryRenderer.unmount()); entryRenderer = null; }
+		harness?.dispose(); harness = null;
+		delete window.dshBot;
+		window.getComputedStyle = oldComputedStyle;
+		window.setInterval = oldInterval;
+		window.clearInterval = oldClearInterval;
+	}
 } finally {
 	if (entryRenderer) await act(async () => entryRenderer.unmount());
 	harness?.dispose();

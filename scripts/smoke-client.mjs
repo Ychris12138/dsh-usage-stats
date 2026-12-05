@@ -1216,8 +1216,8 @@ function entryHarness(hasOverlay) {
 	});
 	return {
 		portals,
-		view(overlay = hasOverlay) { return react.createElement(react.Fragment, null,
-			react.createElement(entries.get("sidebar.footer.action"), { key: "sidebar", wide: false, t: panelTranslate }),
+		view(overlay = hasOverlay, wide = false) { return react.createElement(react.Fragment, null,
+			react.createElement(entries.get("sidebar.footer.action"), { key: "sidebar", wide, t: panelTranslate }),
 			overlay && hasOverlay && react.createElement(entries.get("shell.overlay"), { key: "overlay", t: panelTranslate })); },
 		dispose() { for (const cleanup of cleanups.reverse()) cleanup(); }
 	};
@@ -1284,7 +1284,7 @@ try {
 	try {
 		storedValues.set(entryStorageKey, "1");
 		harness = entryHarness(true);
-		await act(async () => { entryRenderer = TestRenderer.create(harness.view()); await flushPanelEffects(); });
+		await act(async () => { entryRenderer = TestRenderer.create(harness.view(true, true)); await flushPanelEffects(); });
 		const layers = () => entryRenderer.root.findAll((node) => typeof node.props?.className === "string" && node.props.className.includes("usg_layer"));
 		assert.equal(badgeCountOf(entryRenderer), 1);
 		assert.ok(layers()[0].props.className.includes("usg_floating"), "Bot mode should show the saved floating entry");
@@ -1294,8 +1294,12 @@ try {
 		await act(async () => { surfaceTick(); await flushPanelEffects(); });
 		assert.equal(badgeCountOf(entryRenderer), 1, "Agent mode should show exactly one native entry");
 		assert.ok(!layers()[0].props.className.includes("usg_floating"), "Agent mode must remove the floating entry");
+		assert.ok(layers()[0].props.className.includes("usg_classicStack"), "wide Agent mode gives the usage entry its own row");
 		assert.equal(entryRenderer.root.findAllByProps({ "data-usage-stats-panel": true }).length, 0, "switching modes must close the floating panel");
 		assert.equal(storedValues.get(entryStorageKey), "1", "switching modes must preserve the floating preference");
+		await act(async () => { entryRenderer.update(harness.view(true, false)); await flushPanelEffects(); });
+		assert.ok(!layers()[0].props.className.includes("usg_classicStack"), "the narrow sidebar must not use the full-width row");
+		await act(async () => { entryRenderer.update(harness.view(true, true)); await flushPanelEffects(); });
 		botMode = true;
 		await act(async () => { surfaceTick(); await flushPanelEffects(); });
 		assert.equal(badgeCountOf(entryRenderer), 1);
@@ -1303,6 +1307,7 @@ try {
 		delete window.dshBot;
 		await act(async () => { surfaceTick(); await flushPanelEffects(); });
 		assert.ok(layers()[0].props.className.includes("usg_floating"), "a regular DSH host keeps the user's explicit floating preference");
+		assert.ok(!layers()[0].props.className.includes("usg_classicStack"), "ordinary DSH must not use the DS Bot classic row");
 	} finally {
 		if (entryRenderer) { await act(async () => entryRenderer.unmount()); entryRenderer = null; }
 		harness?.dispose(); harness = null;

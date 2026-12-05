@@ -266,6 +266,15 @@ const markup = renderToStaticMarkup(react.createElement(UsageStatsPanel, { wide:
 if (!markup.includes("用量/余额") && !markup.includes("panel.badge")) throw new Error("badge label missing from markup");
 const railMarkup = renderToStaticMarkup(react.createElement(UsageStatsPanel, { wide: false, t: (key) => key }));
 if (!railMarkup.includes("usg_rail") || !railMarkup.includes("data-usage-stats-badge")) throw new Error("collapsed rail must retain the sidebar Usage Stats action");
+assert.ok(!markup.includes("usg_dsbot"), "ordinary DSH must retain its own appearance");
+window.dshBot = { registerTheme() {} };
+window.getComputedStyle = () => ({ getPropertyValue: () => "#123456" });
+const dsBotMarkup = renderToStaticMarkup(react.createElement(UsageStatsPanel, { wide: false, floating: true, t: (key) => key }));
+assert.ok(dsBotMarkup.includes("usg_dsbot"), "the documented DS Bot theme registry enables the scoped appearance");
+window.getComputedStyle = () => ({ getPropertyValue: () => "" });
+assert.ok(!renderToStaticMarkup(react.createElement(UsageStatsPanel, { wide: false, t: (key) => key })).includes("usg_dsbot"), "missing theme tokens must leave the DSH appearance intact");
+delete window.getComputedStyle;
+delete window.dshBot;
 console.log("sidebar render ok, wide/rail markup:", markup.length, railMarkup.length);
 
 // The same panel against the other supported primitive surfaces: the 0.1.7 icon
@@ -1135,6 +1144,38 @@ assert.equal(readSelectedProvider(localStorage), "opencode-go", "a rejected muta
 assert.equal(storedWrites.slice(failedStorageStart).some(([, value]) => value === ORCAROUTER_ADD_SENTINEL), false);
 assert.equal(failedRenderer.root.findAllByProps({ "data-orcarouter-action-error": true }).length, 1, "a rejected mutation must expose one lightweight inline error");
 await act(async () => { failedRenderer.unmount(); });
+
+// DS Bot can start after this plugin or be disabled without a page reload.
+// Its theme registry controls only our own surfaces, including the portal.
+const previousThemeInterval = window.setInterval;
+const previousThemeClearInterval = window.clearInterval;
+let themeTick = null;
+let themeTimerCleared = false;
+window.setInterval = (fn, delay) => { if (delay === 1000) themeTick = fn; return delay; };
+window.clearInterval = (id) => { if (id === 1000) themeTimerCleared = true; };
+let themeRenderer;
+try {
+	await act(async () => { themeRenderer = TestRenderer.create(react.createElement(UsageStatsPanel, { wide: false, floating: true, t: panelTranslate })); await flushPanelEffects(); });
+	const layer = () => themeRenderer.root.findAll((node) => typeof node.props.className === "string" && node.props.className.includes("usg_layer"))[0];
+	assert.ok(!layer().props.className.includes("usg_dsbot"));
+	window.dshBot = { registerTheme() {} };
+	window.getComputedStyle = () => ({ getPropertyValue: () => "#123456" });
+	await act(async () => { themeTick(); });
+	assert.ok(layer().props.className.includes("usg_dsbot"), "a later DS Bot startup must update the appearance");
+	await act(async () => { themeRenderer.root.findByProps({ "data-usage-stats-badge": true }).props.onClick(); await flushPanelEffects(); });
+	assert.ok(themeRenderer.root.findByProps({ "data-usage-stats-panel": true }).props.className.includes("usg_dsbot"), "the portaled panel must use DS Bot appearance too");
+	delete window.dshBot;
+	await act(async () => { themeTick(); });
+	assert.ok(!layer().props.className.includes("usg_dsbot"), "disabling DS Bot must restore the ordinary appearance");
+	assert.ok(!themeRenderer.root.findByProps({ "data-usage-stats-panel": true }).props.className.includes("usg_dsbot"));
+} finally {
+	if (themeRenderer) await act(async () => { themeRenderer.unmount(); });
+	delete window.dshBot;
+	delete window.getComputedStyle;
+	window.setInterval = previousThemeInterval;
+	window.clearInterval = previousThemeClearInterval;
+}
+assert.ok(themeTimerCleared, "host detection must stop when the panel unmounts");
 globalThis.fetch = originalFetch;
 
 console.log("sidebar-only panel, persistence, and OrcaRouter setup policy ok");

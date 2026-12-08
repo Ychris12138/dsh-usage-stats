@@ -858,6 +858,43 @@ if (subLow === null || subLow.kind !== "percent" || subLow.value !== 4 || subLow
 if (badgeWarnOf({ mode: "subscription", status: "ok", windows: [{ remainingPercent: 40 }, { remainingPercent: 4 }] }) !== true) throw new Error("subscription with a 4% window must warn");
 if (badgeWarnOf({ mode: "subscription", status: "ok", windows: [{ remainingPercent: 40 }, { remainingPercent: 55 }] }) !== false) throw new Error("subscription all above 5% must NOT warn");
 assert.equal(badgeWarnOf({ mode: "subscription", status: "ok", windows: [{ remainingPercent: 80, limited: true }] }), true, "explicit limit status warns independently of percentage");
+
+// A metered plan reports several windows at once (a rolling 5-hour window and
+// a weekly one). The collapsed badge lists the metered windows side by side
+// instead of collapsing them into the single lowest percentage, and keeps
+// `value` at that lowest percent so the warning policy is unchanged.
+const windowLabel = (key) => key.replace(/^panel\.window\./, "");
+const dualWindow = badgeAccountValue({ mode: "subscription", status: "ok", windows: [
+	{ kind: "session", remainingPercent: 82.4 },
+	{ kind: "weekly", remainingPercent: 45 }
+] }, windowLabel);
+assert.equal(dualWindow.value, 45, "the badge value stays the lowest remaining percent");
+assert.equal(dualWindow.display, "session 82.4% / weekly 45%", "the badge lists the metered windows side by side");
+assert.equal(dualWindow.detail, "session 82.4% / weekly 45%", "the detail carries every metered window");
+// A provider that reports a single window keeps the compact percentage.
+const singleWindow = badgeAccountValue({ mode: "subscription", status: "ok", windows: [
+	{ kind: "session", remainingPercent: 77 }
+] }, windowLabel);
+assert.equal(singleWindow.display, "77%", "a single-window provider keeps the compact percentage");
+assert.equal(singleWindow.detail, "session 77%", "the detail still reports the window");
+// An unknown window kind must not leak into the badge, but it still counts
+// toward the lowest percent and therefore toward the warning policy.
+const unknownWindow = badgeAccountValue({ mode: "subscription", status: "ok", windows: [
+	{ kind: "mystery", remainingPercent: 60 },
+	{ kind: "session", remainingPercent: 80 }
+] }, windowLabel);
+assert.equal(unknownWindow.display, "60%", "an unknown window kind must not reach the badge");
+assert.equal(unknownWindow.value, 60, "every window still counts toward the lowest percent");
+assert.equal(unknownWindow.detail, "session 80%", "only known window kinds are labelled");
+// The session and weekly windows win when the provider reports more than two.
+const manyWindows = badgeAccountValue({ mode: "subscription", status: "ok", windows: [
+	{ kind: "quota", remainingPercent: 20 },
+	{ kind: "session", remainingPercent: 70 },
+	{ kind: "weekly", remainingPercent: 40 }
+] }, windowLabel);
+assert.equal(manyWindows.display, "session 70% / weekly 40%", "the badge prefers the session and weekly windows");
+assert.equal(manyWindows.detail, "quota 20% / session 70% / weekly 40%", "the detail lists every window");
+assert.equal(manyWindows.value, 20, "the badge value stays the lowest remaining percent");
 // #148: the OpenCode Go summary is monthly quota, while every live window
 // still participates in the exhaustion warning. Never substitute a short cap.
 const goAccount = {

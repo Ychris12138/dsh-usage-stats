@@ -1,0 +1,36 @@
+diff --git a/lib/client.js b/lib/client.js
+index 3f37230..2367b6f 100644
+--- a/lib/client.js
++++ b/lib/client.js
+@@ -603,7 +603,7 @@ window.__ModuleLoader__.load({
+ 		 * @returns the window label, or null.
+ 		 */
+ 		function badgeWindowLabel(kind, translate) {
+-			if (BADGE_WINDOW_LABEL_KEYS[kind] === undefined) return null;
++			if (!Object.hasOwn(BADGE_WINDOW_LABEL_KEYS, kind)) return null;
+ 			if (typeof translate !== "function") return BADGE_WINDOW_FALLBACK_LABELS[kind];
+ 			return translate(BADGE_WINDOW_LABEL_KEYS[kind]);
+ 		}
+diff --git a/scripts/smoke-client.mjs b/scripts/smoke-client.mjs
+index 7f2b9dc..34e2ee1 100644
+--- a/scripts/smoke-client.mjs
++++ b/scripts/smoke-client.mjs
+@@ -895,6 +895,18 @@ const manyWindows = badgeAccountValue({ mode: "subscription", status: "ok", wind
+ assert.equal(manyWindows.display, "session 70% / weekly 40%", "the badge prefers the session and weekly windows");
+ assert.equal(manyWindows.detail, "quota 20% / session 70% / weekly 40%", "the detail lists every window");
+ assert.equal(manyWindows.value, 20, "the badge value stays the lowest remaining percent");
++// Unknown kinds include Object.prototype names supplied by relay rate limits.
++for (const kind of ["constructor", "toString", "__proto__"]) {
++ const account = { mode: "subscription", status: "ok", windows: [
++  { kind, remainingPercent: 2 }, { kind: "weekly", remainingPercent: 80 }
++ ] };
++ const badge = badgeAccountValue(account, windowLabel);
++ assert.equal(badge.value, 2);
++ assert.equal(badge.display, "2%");
++ assert.equal(badge.detail, "weekly 80%", "prototype names must stay outside the label whitelist");
++ assert.equal(badgeWarnOf(account), true, "unknown kinds still contribute to warnings");
++ assert.equal(badgeAccountValue(account).detail, "周 80%", "pure callers must use the same own-property whitelist");
++}
+ // #148: the OpenCode Go summary is monthly quota, while every live window
+ // still participates in the exhaustion warning. Never substitute a short cap.
+ const goAccount = {

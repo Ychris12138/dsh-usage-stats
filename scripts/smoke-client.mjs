@@ -895,6 +895,24 @@ const manyWindows = badgeAccountValue({ mode: "subscription", status: "ok", wind
 assert.equal(manyWindows.display, "session 70% / weekly 40%", "the badge prefers the session and weekly windows");
 assert.equal(manyWindows.detail, "quota 20% / session 70% / weekly 40%", "the detail lists every window");
 assert.equal(manyWindows.value, 20, "the badge value stays the lowest remaining percent");
+// Unknown relay window kinds can be names inherited from Object.prototype.
+for (const kind of ["constructor", "toString", "__proto__"]) {
+	const account = { mode: "subscription", status: "ok", windows: [
+		{ kind, remainingPercent: 2 }, { kind: "weekly", remainingPercent: 80 }
+	] };
+	const badge = badgeAccountValue(account, windowLabel);
+	assert.equal(badge.value, 2);
+	assert.equal(badge.display, "2%");
+	assert.equal(badge.detail, "weekly 80%");
+	assert.equal(badgeWarnOf(account), true);
+	assert.equal(badgeAccountValue(account).detail, "长窗 80%");
+}
+const genericLabels = badgeAccountValue({ mode: "subscription", status: "ok", windows: [
+	{ kind: "session", remainingPercent: 80 }, { kind: "weekly", remainingPercent: 70 },
+	{ kind: "billing", remainingPercent: 60 }
+] });
+assert.equal(genericLabels.display, "短窗 80% / 长窗 70%");
+assert.equal(genericLabels.detail, "短窗 80% / 长窗 70% / 周期 60%");
 // #148: the OpenCode Go summary is monthly quota, while every live window
 // still participates in the exhaustion warning. Never substitute a short cap.
 const goAccount = {

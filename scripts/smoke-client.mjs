@@ -1152,6 +1152,26 @@ assert.match(limitedOnlyBadge.props.title, /panel\.quotaWindowLimited/);
 assert.ok(limitedOnlyRenderer.root.findAll((node) => typeof node.props.className === "string" && node.props.className.includes("usg_badgeBad") && node.props.children === "subscription.windowLimited").length > 0);
 assert.doesNotMatch(limitedOnlyBadge.props["aria-label"], /0%/);
 await act(async () => { limitedOnlyRenderer.unmount(); });
+
+// OpenCode Go must keep its monthly summary semantics, while still showing a
+// nonnumeric warning if the monthly window is absent and a short window is low.
+globalThis.fetch = async (path) => {
+	if (String(path).includes("/providers")) return responseFixture({ ok: true, providers: [{ id: "opencode-go", displayName: "OpenCode Go", configured: true, accountMode: "subscription" }] });
+	if (String(path).includes("/account")) return responseFixture({ ok: true, account: { ...goAccount, windows: [{ kind: "session", remainingPercent: 2 }] } });
+	if (String(path).includes("/integrations/orcarouter")) return responseFixture({ ok: true, integration: { available: false, installed: false } });
+	return responseFixture(usageFixture);
+};
+writeSelectedProvider("opencode-go", localStorage);
+let goMissingMonthRenderer;
+await act(async () => {
+	goMissingMonthRenderer = TestRenderer.create(react.createElement(UsageStatsPanel, { wide: true, t: panelTranslate }));
+	await flushPanelEffects();
+});
+const goMissingMonthBadge = goMissingMonthRenderer.root.findByProps({ "data-usage-stats-badge": true });
+assert.match(goMissingMonthBadge.props["aria-label"], /panel\.quotaWindowWarning/);
+assert.ok(goMissingMonthRenderer.root.findAll((node) => typeof node.props.className === "string" && node.props.className.includes("usg_badgeBad") && node.props.children === "panel.quotaWarningShort").length > 0);
+assert.doesNotMatch(goMissingMonthBadge.props["aria-label"], /Month left 2%/, "a short window must never be mislabelled as a monthly balance");
+await act(async () => { goMissingMonthRenderer.unmount(); });
 globalThis.fetch = previousIntegrationFetch;
 
 // Fresh install: the synthetic selector action is the only sponsored setup UI.

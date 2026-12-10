@@ -858,6 +858,7 @@ if (subLow === null || subLow.kind !== "percent" || subLow.value !== 4 || subLow
 if (badgeWarnOf({ mode: "subscription", status: "ok", windows: [{ remainingPercent: 40 }, { remainingPercent: 4 }] }) !== true) throw new Error("subscription with a 4% window must warn");
 if (badgeWarnOf({ mode: "subscription", status: "ok", windows: [{ remainingPercent: 40 }, { remainingPercent: 55 }] }) !== false) throw new Error("subscription all above 5% must NOT warn");
 assert.equal(badgeWarnOf({ mode: "subscription", status: "ok", windows: [{ remainingPercent: 80, limited: true }] }), true, "explicit limit status warns independently of percentage");
+assert.match(badgeAccountValue({ mode: "subscription", status: "ok", windows: [{ kind: "session", remainingPercent: 80, limited: true }] }).display, /^短窗 额度受限/, "one limited numeric window must show its status");
 
 // A metered plan reports several windows at once (a rolling 5-hour window and
 // a weekly one). The collapsed badge lists the metered windows side by side
@@ -877,15 +878,14 @@ const singleWindow = badgeAccountValue({ mode: "subscription", status: "ok", win
 ] }, windowLabel);
 assert.equal(singleWindow.display, "77%", "a single-window provider keeps the compact percentage");
 assert.equal(singleWindow.detail, "session 77%", "the detail still reports the window");
-// An unknown window kind must not leak into the badge, but it still counts
-// toward the lowest percent and therefore toward the warning policy.
+// Unknown window kinds use a generic label and never expose the raw kind.
 const unknownWindow = badgeAccountValue({ mode: "subscription", status: "ok", windows: [
 	{ kind: "mystery", remainingPercent: 60 },
 	{ kind: "session", remainingPercent: 80 }
 ] }, windowLabel);
-assert.equal(unknownWindow.display, "60%", "an unknown window kind must not reach the badge");
+assert.equal(unknownWindow.display, "session 80% / other 60%");
 assert.equal(unknownWindow.value, 60, "every window still counts toward the lowest percent");
-assert.equal(unknownWindow.detail, "session 80%", "only known window kinds are labelled");
+assert.equal(unknownWindow.detail, "other 60% / session 80%");
 // The session and weekly windows win when the provider reports more than two.
 const manyWindows = badgeAccountValue({ mode: "subscription", status: "ok", windows: [
 	{ kind: "quota", remainingPercent: 20 },
@@ -902,11 +902,27 @@ for (const kind of ["constructor", "toString", "__proto__"]) {
 	] };
 	const badge = badgeAccountValue(account, windowLabel);
 	assert.equal(badge.value, 2);
-	assert.equal(badge.display, "2%");
-	assert.equal(badge.detail, "weekly 80%");
+	assert.equal(badge.display, "other 2% / weekly 80%");
+	assert.equal(badge.detail, "other 2% / weekly 80%");
 	assert.equal(badgeWarnOf(account), true);
-	assert.equal(badgeAccountValue(account).detail, "长窗 80%");
+	assert.equal(badgeAccountValue(account).detail, "其他额度 2% / 长窗 80%");
 }
+const hiddenLow = { mode: "subscription", status: "ok", windows: [
+	{ kind: "session", remainingPercent: 80 }, { kind: "weekly", remainingPercent: 70 },
+	{ kind: "mystery", remainingPercent: 2 }
+] };
+assert.equal(badgeAccountValue(hiddenLow, windowLabel).display, "other 2% / session 80%", "the warning window comes first even if its kind is unknown");
+assert.equal(badgeAccountValue(hiddenLow, windowLabel).detail, "session 80% / weekly 70% / other 2%");
+const missingPercentLimited = { mode: "subscription", status: "ok", windows: [
+	{ kind: "session", remainingPercent: 80 }, { kind: "mystery", limited: true }
+] };
+assert.equal(badgeWarnOf(missingPercentLimited), true, "a limited live window warns even when its percentage is missing");
+assert.equal(badgeAccountValue(missingPercentLimited, windowLabel).display, "other subscription.windowLimited / session 80%");
+const unknownLimited = { ...missingPercentLimited, windows: [{ kind: "unknown-a", remainingPercent: 80 }, { kind: "unknown-b", limited: true }] };
+assert.equal(badgeAccountValue(unknownLimited, windowLabel).display, "other subscription.windowLimited / other 80%", "a limited unknown window cannot be hidden by an unrelated percentage");
+assert.equal(badgeWarnOf({ ...missingPercentLimited, windows: [{ kind: "expired", limited: true }] }), false);
+assert.equal(badgeWarnOf({ ...missingPercentLimited, stale: true }), false);
+assert.equal(badgeWarnOf({ ...missingPercentLimited, status: "unavailable" }), false);
 const genericLabels = badgeAccountValue({ mode: "subscription", status: "ok", windows: [
 	{ kind: "session", remainingPercent: 80 }, { kind: "weekly", remainingPercent: 70 },
 	{ kind: "billing", remainingPercent: 60 }
@@ -1073,7 +1089,8 @@ await act(async () => {
 if (integrationRenderer.root.findAllByProps({ "data-usage-stats-panel": true }).length !== 1) throw new Error("sidebar badge click must open the existing account panel");
 const goBadge = integrationRenderer.root.findByProps({ "data-usage-stats-badge": true });
 assert.match(goBadge.props["aria-label"], /Month left 98%/, "the mounted sidebar must identify the monthly percentage");
-assert.equal(goBadge.props.title, "panel.quotaWindowLimited", "an explicit limit with every window above 5% must not claim a low percentage");
+assert.match(goBadge.props.title, /panel\.quotaWindowLimited/, "an explicit limit with every window above 5% must not claim a low percentage");
+assert.match(goBadge.props["aria-label"], /panel\.quotaWindowLimited/, "screen readers must receive the limit warning");
 assert.ok(integrationRenderer.root.findAll((node) => typeof node.props.className === "string" && node.props.className.includes("usg_badgeAmount")).some((node) => node.props.children === "Month left 98%"), "the visible badge must match the monthly window");
 assert.equal(integrationRequests.filter((request) => request.path.includes("/integrations/orcarouter") && request.method === "GET").length, 1, "opening the panel must read the secret-free OrcaRouter integration status once");
 assert.equal(integrationRequests.some((request) => request.path.includes("/integrations/orcarouter") && request.method === "POST"), false, "opening the panel must never mutate OrcaRouter settings");
@@ -1112,6 +1129,50 @@ if (integrationRenderer.root.findAllByProps({ "data-budget-period": "daily" }).l
 	throw new Error("configured budget state must integrate into the existing usage panel");
 }
 await act(async () => { integrationRenderer.unmount(); });
+
+// A limited window can arrive without a percentage; the live control must
+// surface the warning visually and to assistive technology without inventing 0%.
+const previousIntegrationFetch = globalThis.fetch;
+globalThis.fetch = async (path) => {
+	if (String(path).includes("/providers")) return responseFixture({ ok: true, providers: [{ id: "limited-only", displayName: "Limited", configured: true, accountMode: "subscription" }] });
+	if (String(path).includes("/account")) return responseFixture({ ok: true, account: { id: "limited-only", mode: "subscription", status: "ok", windows: [{ kind: "session", limited: true }] } });
+	if (String(path).includes("/integrations/orcarouter")) return responseFixture({ ok: true, integration: { available: false, installed: false } });
+	return responseFixture(usageFixture);
+};
+writeSelectedProvider("limited-only", localStorage);
+let limitedOnlyRenderer;
+await act(async () => {
+	limitedOnlyRenderer = TestRenderer.create(react.createElement(UsageStatsPanel, { wide: true, t: panelTranslate }));
+	await flushPanelEffects();
+});
+const limitedOnlyBadge = limitedOnlyRenderer.root.findByProps({ "data-usage-stats-badge": true });
+assert.match(limitedOnlyBadge.props["aria-label"], /subscription\.windowLimited/);
+assert.match(limitedOnlyBadge.props["aria-label"], /panel\.quotaWindowLimited/);
+assert.match(limitedOnlyBadge.props.title, /panel\.quotaWindowLimited/);
+assert.ok(limitedOnlyRenderer.root.findAll((node) => typeof node.props.className === "string" && node.props.className.includes("usg_badgeBad") && node.props.children === "subscription.windowLimited").length > 0);
+assert.doesNotMatch(limitedOnlyBadge.props["aria-label"], /0%/);
+await act(async () => { limitedOnlyRenderer.unmount(); });
+
+// OpenCode Go must keep its monthly summary semantics, while still showing a
+// nonnumeric warning if the monthly window is absent and a short window is low.
+globalThis.fetch = async (path) => {
+	if (String(path).includes("/providers")) return responseFixture({ ok: true, providers: [{ id: "opencode-go", displayName: "OpenCode Go", configured: true, accountMode: "subscription" }] });
+	if (String(path).includes("/account")) return responseFixture({ ok: true, account: { ...goAccount, windows: [{ kind: "session", remainingPercent: 2 }] } });
+	if (String(path).includes("/integrations/orcarouter")) return responseFixture({ ok: true, integration: { available: false, installed: false } });
+	return responseFixture(usageFixture);
+};
+writeSelectedProvider("opencode-go", localStorage);
+let goMissingMonthRenderer;
+await act(async () => {
+	goMissingMonthRenderer = TestRenderer.create(react.createElement(UsageStatsPanel, { wide: true, t: panelTranslate }));
+	await flushPanelEffects();
+});
+const goMissingMonthBadge = goMissingMonthRenderer.root.findByProps({ "data-usage-stats-badge": true });
+assert.match(goMissingMonthBadge.props["aria-label"], /panel\.quotaWindowWarning/);
+assert.ok(goMissingMonthRenderer.root.findAll((node) => typeof node.props.className === "string" && node.props.className.includes("usg_badgeBad") && node.props.children === "panel.quotaWarningShort").length > 0);
+assert.doesNotMatch(goMissingMonthBadge.props["aria-label"], /Month left 2%/, "a short window must never be mislabelled as a monthly balance");
+await act(async () => { goMissingMonthRenderer.unmount(); });
+globalThis.fetch = previousIntegrationFetch;
 
 // Fresh install: the synthetic selector action is the only sponsored setup UI.
 // It performs one guarded POST, reloads the real provider list, and only then

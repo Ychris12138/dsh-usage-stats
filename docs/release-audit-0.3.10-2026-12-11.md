@@ -36,3 +36,14 @@
 #129 仍无 exact-head、撤除显式覆盖、status/missingCredentials 和 CN endpoint 的新脱敏证据。上游 DSH master 仍为 da0d9842，#133 所需响应级 usage 事件契约没有变化。Hub `2.50.261210` 公开包 SHA-512 已核验，1439 个 UTF-8 文件无 creditBalance/supportedProviders/creditsBalances；上游 PR #9 仍关闭未合并，不满足真实双插件服务验收。
 
 DS Bot #2784 已于 12 月 10 日合并到源码，但当前正式 0.4.9 不含该提交；新的独立客户端集成验收准备见同目录 `dsbot-standalone-integration-plan-2026-12-11.md`。本文件和该计划均不在 npm files 白名单中，不改变冻结包或 catalog。
+
+
+## 12 月 12 日补充
+
+主线仍为 942115d0，#190 仍为 739efdbd，冻结内容与 CI 无变化，未重复包和安装测试；npm 精确 0.3.10 不存在，市场仍为 0.3.9。
+
+#168 报告者确认通知不是本插件产生并关闭 Issue；该事项无需继续索取信息或新增开关，旧待发回复作废，详见 notification-source-168.md 更新。不能归因为已实现通知开关。
+
+DS Bot 正式 0.4.11 的源码 tag 已包含通用客户端桥接；本次以实际候选和该 tag 桥接完成离线装载边界检查，完整 app、发行二进制、真实槽位/网络和实机仍未验证，细节见更新的独立集成计划。
+
+上游 DSH master 前进至 741a7ae1a55f760398cf93ae3fd9dbd97cb07e90；直接读取该提交 web-search-deepseek 的 index.ts 和 provider.ts，仍仅见 web/deepseek-search-llm-request，没有响应级 usage 事件。Hub 2.51.261211 下载包 SHA-512 核验通过，1439 个 UTF-8 文件仍无所需余额服务契约。#129、#191 没有新用户脱敏验收证据。

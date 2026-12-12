@@ -1,5 +1,7 @@
 # 独立 DS Bot 客户端集成验收准备（2026-12-11）
 
+> 12 月 12 日更新：正式版 0.4.11 的源码 tag 已包含桥接；下文 0.4.9 是历史快照。已补做离线装载边界检查，结果与限制见文末。
+
 ## 阻塞变化与证据
 
 上游 [Fei-Craft/DS-Bot#2784](https://github.com/Fei-Craft/DS-Bot/pull/2784) 于 2026-12-10 19:19 UTC 合并，提交 `dbcd83bd346ce9ea5f4df93ae85bc54badc66803`。这解除了“通用 DSH Web 插件加载桥接尚未合入源码”的条件；未解除本插件真实集成、Windows 和账户验收。
@@ -32,3 +34,22 @@
 ## 不依赖本轮的真实验收
 
 Windows #191 线路问题仍需用户报告的环境独立验证，真实供应商对账只能采用既有脱敏证据。#174 的余额与 standalone 客户端装载也要分别记账，不能以其一代替另一项。本计划不修改上游、不开真实授权、不发评论；有隔离构建或包含桥接的发布包后，先按表执行本插件集成，再决定是否需要适配修补和额外 Draft PR。
+
+
+## 12 月 12 日：正式源码 tag 和离线装载检查
+
+[DS Bot 0.4.11](https://github.com/Fei-Craft/DS-Bot/releases/tag/v0.4.11) 于北京时间 2026-12-12 02:19 发布。GitHub compare `dbcd83bd...v0.4.11` 为 ahead、behind=0，证实其源码 tag 包含 #2784，末提交为 `e91c9f1643ae0c48e9bf531034e23c7e5bdf3f20`。未下载、解包或运行 Electron 安装包，不能将源码祖先关系当作发行二进制内部验证。
+
+新增可选脚本 `scripts/test-dsbot-bridge-boundary.mjs`。输入为该 tag 的原始 app/ui/src/dsh-client-bridge.js 和 #190 候选 lib/client.js；先校验二者 SHA-256。上游原文件已重新下载并核对字节，哈希 `9defaf9bdd7d9ce8a28c989885633926f17ea1092ffe386510fbae3f7990992a`；候选客户端哈希 `99c672fdc1594e891decffabe5a92a899a01f4266929464dbdd9503c80cde69c`。运行前在隔离检出安装本项目声明的 React 开发依赖，然后执行：
+
+```sh
+node scripts/test-dsbot-bridge-boundary.mjs /absolute/path/to/dsh-client-bridge.js /absolute/path/to/candidate/lib/client.js
+```
+
+脚本使用 Node VM，显式替换上游 10 个静态导入边界并移除 export 关键字，其余 loader 函数体保持原样。React/JSX/ReactDOM 使用本项目 React 18 开发依赖；Cordis、store、槽位、locale、primitives、DOM、定时器与外部服务为 stub，任何 fetch 均拒绝。不是完整 DS Bot app 构建或生产 API 兼容保证。
+
+离线通过：实际候选 bundle 由上游 loader 注册并执行 apply；sidebar.footer.action、shell.overlay、main 注册；实际 SidebarEntry 服务端 React 渲染含徽章；两轮装载、清理和失效重载完成，词典、槽位、owned style、键盘监听与模拟 interval 无残留。没有发送账户或供应商请求。
+
+仍未执行：manifest 发现/资源路由、真实槽位实现与主区域、可选导航行交互、fixture HTTP 数据往返、浏览器布局、Electron、Windows 或账户。因此不能把 SSR 徽章当作真实 UI 交互，也不能把边界 stubs 当作真实 DSH 发出事件。上表余下矩阵继续适用。
+
+脚本不在 npm files 内、不接入默认 npm test，也不在 CI 中获取上游网络资源。其语法检查及传入两份精确文件后的离线执行通过。#190 冻结内容和昨日安装 smoke 不变。

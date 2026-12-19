@@ -4,14 +4,15 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import vm from 'node:vm';
-const [bridgePath, bundlePath] = process.argv.slice(2);
-assert.ok(bridgePath && bundlePath, 'Pass the pinned DS Bot bridge source and candidate lib/client.js');
+const [bridgePath, bundlePath, expectedBundleSha256] = process.argv.slice(2);
+assert.ok(bridgePath && bundlePath && expectedBundleSha256, 'Pass the pinned DS Bot bridge source, candidate lib/client.js and its independently verified SHA-256');
+assert.match(expectedBundleSha256, /^[a-f0-9]{64}$/, 'Candidate SHA-256 must be 64 lowercase hexadecimal characters');
 const bridge = readFileSync(bridgePath, 'utf8');
 const bundle = readFileSync(bundlePath, 'utf8');
 const hash = s => createHash('sha256').update(s).digest('hex');
-// Filled from pinned public source and independently verified release candidate.
+// The bridge is pinned; the caller identifies the candidate being verified.
 assert.equal(hash(bridge), '9defaf9bdd7d9ce8a28c989885633926f17ea1092ffe386510fbae3f7990992a');
-assert.equal(hash(bundle), '99c672fdc1594e891decffabe5a92a899a01f4266929464dbdd9503c80cde69c');
+assert.equal(hash(bundle), expectedBundleSha256, 'Candidate bundle SHA-256 mismatch');
 const require = createRequire(import.meta.url);
 const React = require('react');
 const styles = [], keys = new Map(), intervals = new Set(), listeners = new Map();

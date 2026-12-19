@@ -1,6 +1,8 @@
 # 独立 DS Bot 客户端集成验收准备（2026-12-11）
 
 > 12 月 12 日更新：正式版 0.4.11 的源码 tag 已包含桥接；下文 0.4.9 是历史快照。已补做离线装载边界检查，结果与限制见文末。
+>
+> 验收输入和候选哈希均为历史快照，不代表现有 #190。脚本现在要求调用者提供独立核验的目标客户端 SHA-256，升级候选时须重新运行，不能复用旧结果。
 
 ## 阻塞变化与证据
 
@@ -43,7 +45,7 @@ Windows #191 线路问题仍需用户报告的环境独立验证，真实供应�
 新增可选脚本 `scripts/test-dsbot-bridge-boundary.mjs`。输入为该 tag 的原始 app/ui/src/dsh-client-bridge.js 和 #190 候选 lib/client.js；先校验二者 SHA-256。上游原文件已重新下载并核对字节，哈希 `9defaf9bdd7d9ce8a28c989885633926f17ea1092ffe386510fbae3f7990992a`；候选客户端哈希 `99c672fdc1594e891decffabe5a92a899a01f4266929464dbdd9503c80cde69c`。运行前在隔离检出安装本项目声明的 React 开发依赖，然后执行：
 
 ```sh
-node scripts/test-dsbot-bridge-boundary.mjs /absolute/path/to/dsh-client-bridge.js /absolute/path/to/candidate/lib/client.js
+node scripts/test-dsbot-bridge-boundary.mjs /absolute/path/to/dsh-client-bridge.js /absolute/path/to/candidate/lib/client.js <independently-verified-client-sha256>
 ```
 
 脚本使用 Node VM，显式替换上游 10 个静态导入边界并移除 export 关键字，其余 loader 函数体保持原样。React/JSX/ReactDOM 使用本项目 React 18 开发依赖；Cordis、store、槽位、locale、primitives、DOM、定时器与外部服务为 stub，任何 fetch 均拒绝。不是完整 DS Bot app 构建或生产 API 兼容保证。

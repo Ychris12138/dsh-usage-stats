@@ -1,5 +1,8 @@
 # #168：系统余额通知来源排查准备
 
+> 2026-12-12 结案更新：报告者 Ryotosen 已确认“确实不是这个插件的”，Issue #168 已关闭。无需为本插件新增通知开关，也无需再发送下文待发回复或索取来源信息。下文保留为历史排查记录。证据：https://github.com/Ychris12138/dsh-usage-stats/issues/168#issuecomment-7616028651
+
+
 2026-12-03，依据 [用户最新补充](https://github.com/Ychris12138/dsh-usage-stats/issues/168#issuecomment-7346526019)：希望关闭每天弹出的系统余额通知。这已明确通知主题和关闭意图，不再把需求写成完全未知；还需辨认实际发送方。
 
 ## 已检查的证据

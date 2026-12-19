@@ -55,3 +55,9 @@ node scripts/test-dsbot-bridge-boundary.mjs /absolute/path/to/dsh-client-bridge.
 仍未执行：manifest 发现/资源路由、真实槽位实现与主区域、可选导航行交互、fixture HTTP 数据往返、浏览器布局、Electron、Windows 或账户。因此不能把 SSR 徽章当作真实 UI 交互，也不能把边界 stubs 当作真实 DSH 发出事件。上表余下矩阵继续适用。
 
 脚本不在 npm files 内、不接入默认 npm test，也不在 CI 中获取上游网络资源。其语法检查及传入两份精确文件后的离线执行通过。#190 冻结内容和昨日安装 smoke 不变。
+
+## 后续隔离宿主验证
+
+针对 #190 当时的 `e86766f5ee4db9b50abaeb3e4ff8449b63923fc1` 候选包，使用 DS Bot 0.4.11 官方源码和全新临时资料目录验证：真实宿主进程能发现启用的 usage-stats、通过 owner 授权读取其客户端 bundle，并响应用量与供应商路由；没有配置真实账户。另用 DS Bot 自身的前端插件运行时和槽位组件载入该 bundle，验证展开与收起状态的服务端渲染、与一个合成底栏入口并存，以及卸载后另一入口保留。
+
+这些结果覆盖了真实宿主代码，但运行时组件检查使用模拟 DOM 和服务端渲染；没有在 Electron 图形窗口操作、核对真实账单或复现 Windows 报告环境。候选源码或安装方式改变时须重新验证受影响部分；不得把本次快照当作未来任意候选的验收。

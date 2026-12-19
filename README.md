@@ -86,6 +86,8 @@ npx --yes github:Ychris12138/dsh-usage-stats
 
 安装器会把运行文件复制到 `~/.dsh/profiles/node_modules/@ychris12138/dsh-usage-stats`，并在 `profiles/web/cordis.patch.yml` 中以带引号的 scoped identity 幂等启用插件。重复运行即可更新，不会重复追加配置；旧版 `name: dsh-usage-stats` 和未加引号的 `name: @ychris12138/dsh-usage-stats` 会自动迁移。设置了 `DSH_HOME` 时使用该目录。
 
+兼容安装器默认启用 `web` profile；要安装到其他 profile，可显式传入 `--profile desktop` 或 `--profile ds-bot`。独立 DS Bot 使用其自身的数据目录，需先将 `DSH_HOME` 设为该目录并使用 `--profile ds-bot`，然后重启 DS Bot。它不会沿用普通 DSH 的数据目录；独立客户端的图形交互仍待验收。
+
 `dsh plugin` 与 `npx` 是两条独立安装路径，请选择其中一种；不要同时保留手工 Cordis entry 和 bundle 注册，否则会重复挂载。
 
 ```bash

@@ -6,12 +6,27 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const knownFlags = new Set(["--check", "--dry-run", "--no-enable", "--help"]);
-const args = new Set(process.argv.slice(2));
-for (const arg of args) {
+const args = new Set();
+let profile = "web";
+let profileSpecified = false;
+const input = process.argv.slice(2);
+for (let i = 0; i < input.length; i++) {
+	const arg = input[i];
+	if (arg === "--profile" || arg.startsWith("--profile=")) {
+		if (profileSpecified) { console.error("Specify --profile only once"); process.exit(2); }
+		profileSpecified = true;
+		profile = arg === "--profile" ? input[++i] : arg.slice("--profile=".length);
+		if (typeof profile !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(profile)) {
+			console.error("Invalid profile: use 1–64 letters, digits, dots, underscores or hyphens, starting with a letter or digit");
+			process.exit(2);
+		}
+		continue;
+	}
 	if (!knownFlags.has(arg)) {
 		console.error(`Unknown option: ${arg}`);
 		process.exit(2);
 	}
+	args.add(arg);
 }
 
 if (args.has("--help")) {
@@ -24,6 +39,7 @@ Options:
   --check      Verify the installed package and Cordis patch without changing them
   --dry-run    Print the resolved paths and planned changes
   --no-enable  Install files without editing cordis.patch.yml
+  --profile    Profile to enable (default: web; use ds-bot for standalone DS Bot)
   --help       Show this help
 
 Set DSH_HOME to override the default ~/.dsh location.`);
@@ -38,7 +54,7 @@ if (packagePath.some((part) => part === "" || part === "." || part === "..")) {
 	throw new Error(`invalid package name: ${sourcePackage.name}`);
 }
 const target = join(dshHome, "profiles", "node_modules", ...packagePath);
-const patchPath = join(dshHome, "profiles", "web", "cordis.patch.yml");
+const patchPath = join(dshHome, "profiles", profile, "cordis.patch.yml");
 const legacyPackageName = sourcePackage.name.split("/").at(-1);
 const quotedPackageName = JSON.stringify(sourcePackage.name);
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -167,5 +183,5 @@ if (enable) {
 }
 
 await verify(enable);
-console.log("Installation complete. Restart dsh web, then hard-refresh the browser.");
+console.log(`Installation complete. Restart the ${profile} host, then refresh its window.`);
 console.log("Balance is optional: configure DEEPSEEK_API_KEY in <DSH_HOME>/.credentials.yaml.");

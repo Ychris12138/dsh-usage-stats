@@ -121,6 +121,16 @@ try {
 		/ENOENT/,
 		"installer must not recreate the legacy unscoped package directory"
 	);
+	const webBefore = await readFile(patchPath, "utf8");
+	const botPatch = join(home, "profiles", "ds-bot", "cordis.patch.yml");
+	run("--profile", "ds-bot");
+	run("--profile=ds-bot");
+	assert.match(run("--profile", "ds-bot", "--check"), /Verified @ychris12138\/dsh-usage-stats@/);
+	assert.equal([...((await readFile(botPatch, "utf8")).matchAll(pluginEntry))].length, 1, "selected profile installation must be idempotent");
+	assert.equal(await readFile(patchPath, "utf8"), webBefore, "another profile must remain unchanged");
+	for (const bad of ["../outside", "..", "", "a/b", "a\\b"]) assert.match(runFailure(`--profile=${bad}`), /Invalid profile/);
+	assert.match(runFailure("--profile"), /Invalid profile/);
+	assert.match(runFailure("--profile=web", "--profile=ds-bot"), /only once/);
 	console.log("INSTALLER REGRESSION TESTS PASSED");
 } finally {
 	await rm(home, { recursive: true, force: true });

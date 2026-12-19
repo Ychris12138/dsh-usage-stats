@@ -557,6 +557,13 @@ const qianwenExpiredMarkup = renderToStaticMarkup(react.createElement(ProviderAc
 }));
 assert.match(qianwenExpiredMarkup, /qianwen\.connect/);
 assert.match(qianwenExpiredMarkup, /qianwen\.disconnect/, "an expired local grant must remain removable without reconnecting");
+const qianwenNoPlanMarkup = renderToStaticMarkup(react.createElement(ProviderAccountCard, {
+	provider: { id: "qwen-token-plan-cn", displayName: "Qwen", adapter: "qianwen-token-plan", qianwenAuthManaged: true, accountMode: "subscription" },
+	account: { status: "unavailable", mode: "subscription", adapter: "qianwen-token-plan", reason: "qianwen-plan-data-missing", windows: [] },
+	accountLoading: false, accountError: null, translate: translateAccount, onRetry: () => {}
+}));
+assert.equal((qianwenNoPlanMarkup.match(/account\.reason\.qianwenPlanDataMissing/g) ?? []).length, 1);
+assert.doesNotMatch(qianwenNoPlanMarkup, /account\.invalidResponse/);
 {
 	const previousFetch = globalThis.fetch;
 	let refreshes = 0;

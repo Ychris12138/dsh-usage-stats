@@ -296,7 +296,7 @@ OLLAMA_API_KEY: sk-ollama-your-key
 COMMANDCODE_API_KEY: user-your-command-code-key
 ```
 
-OpenCode Go 原生路由先读取当前 DSH 使用的 `OPENCODE_API_KEY`，缺少时才兼容旧 `OPENCODE_GO_API_KEY`，然后尝试旧版 OpenCode 的 `~/.local/share/opencode/auth.json`，最后才使用显式 `OPENCODE_GO_AUTH_COOKIE + OPENCODE_GO_WORKSPACE_ID` 兼容回退。显式 monitor/provider credential ref 始终优先，缺失时不借用本地文件或其他账户的凭据。先访问[官方文档所列](https://opencode.ai/docs/console/go/)的 `/inference/go/v1/usage`，仅在 404/405 时用同一密钥尝试旧路径；401/403/429 不重试或更换密钥。403 提示检查订阅及访问权限，不显示上游原始错误信息。
+OpenCode Go 原生路由先读取 DSH 使用的 `OPENCODE_API_KEY`，缺少时兼容旧 `OPENCODE_GO_API_KEY`，也支持显式配置的 `OPENCODE_GO_AUTH_COOKIE + OPENCODE_GO_WORKSPACE_ID`。从 0.3.10 起默认不读取其他工具的本地凭据。需要沿用旧版 OpenCode `auth.json` 的用户可为 `opencode-go` monitor 配置 `adapter: opencode-go` 和 `allowOpenCodeLocalAuth: true`；该选项只在没有显式 provider/monitor 凭据引用时生效。显式凭据引用始终优先，缺失时不借用其他账户。先访问[官方文档所列](https://opencode.ai/docs/console/go/)的 `/inference/go/v1/usage`，仅在 404/405 时用同一密钥尝试旧路径；401/403/429 不重试或更换密钥。403 提示检查订阅及访问权限，不显示上游原始错误信息。
 
 若账户卡片显示「未配置」，说明未找到凭据，还未发起额度查询。OpenCode V2 的凭据存储不再等同于旧 `auth.json`；已登录 OpenCode 不代表 DSH 已配置密钥。请在 DSH 的 OpenCode Go 模型设置中配置自己的 Console API Key，或在 DSH credentials 中配置上述引用。不要导出 OpenCode 的凭据数据库或把密钥、Cookie 贴到 issue；本插件不会扫描或解密 V2 凭据数据库。
 
@@ -466,7 +466,7 @@ Passion（provider id 为 `passion` 或域名为 `*.passionapi.com`）会自动�
 
 </details>
 
-支持的 adapter：`deepseek-balance`、`deepseek-account`、`openrouter-balance`、`moonshot-balance`、`zai-balance`、`orcarouter-balance`、`opencode-go`、`commandcode-goat`、`zai-token-plan`、`kimi-token-plan`、`minimax-token-plan`、`qianwen-token-plan`、`ollama`、`ark-coding-plan-cli`、`codearts-credits`、`new-api`、`sub2api`、`sub2api-auth`、`general`、`declarative`。
+账户下拉框默认显示支持查询的 DSH 供应商、已配置的 DSH 路由和显式 monitor；仅由宿主注册但未识别账户能力的路由，以及其他插件单独提供的账户，默认隐藏。“更多账户选项”可显示这些兼容入口；隐藏不会删除原有配置或手动选择。实际 DSH Token 用量统计不受此选项影响。支持的 adapter：`deepseek-balance`、`deepseek-account`、`openrouter-balance`、`moonshot-balance`、`zai-balance`、`orcarouter-balance`、`opencode-go`、`commandcode-goat`、`zai-token-plan`、`kimi-token-plan`、`minimax-token-plan`、`qianwen-token-plan`、`ollama`、`ark-coding-plan-cli`、`codearts-credits`、`new-api`、`sub2api`、`sub2api-auth`、`general`、`declarative`。
 
 `warning.warnBelow` 与 `warning.criticalBelow` 是余额绝对值阈值。具有总额度的余额和 Token Plan 会自动产生 `normal / warning / critical` 剩余比例状态（默认 30% / 10%）。
 
@@ -517,7 +517,7 @@ Procedure:
 
 Optional account setup (never handle secret values yourself):
 - OpenRouter account balance requires OPENROUTER_MANAGEMENT_KEY, not the inference key.
-- OpenCode Go uses DSH's OPENCODE_API_KEY, retains the legacy OPENCODE_GO_API_KEY fallback, and can reuse a legacy local auth.json when no explicit reference was selected.
+- OpenCode Go uses DSH's OPENCODE_API_KEY and retains the legacy OPENCODE_GO_API_KEY fallback. Reading a legacy local auth.json requires explicit monitor opt-in and is unavailable when an explicit credential reference is selected.
 - Z.ai uses ZAI_API_KEY; China accounts may set ZAI_API_REGION=bigmodel-cn.
 - Kimi and MiniMax use KIMI_API_KEY and MINIMAX_API_KEY. An id-only `kimi-coding` Host route defaults to `KIMI_CODING_API_KEY`; explicit monitor/provider references win, and custom endpoints must name their own credential. No monthly quota is inferred from a 5-hour window.
 - Never ask me to paste a key or browser cookie into chat.

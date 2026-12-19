@@ -42,6 +42,46 @@ function statusErrorFromTest(status, message) {
 
 const now = Date.parse("2026-08-15T00:00:00Z");
 
+{
+	const service = createAccountService({
+		credentials: credentials({}),
+		getProviders: () => [
+			{ id: "deepseek-official" }, { id: "qwen-token-plan-cn" }, { id: "opencode-go" },
+			{ id: "claude-code" }, { id: "custom-relay", configuredRoute: true },
+			{ id: "explicit-monitor" }
+		],
+		config: validateAccountConfig({ monitors: { "explicit-monitor": { adapter: "codearts-credits" } } }),
+		deps: { creditBalance: { supportedProviders: () => [{ id: "other-cli" }] } }
+	});
+	const views = await service.providerViews();
+	const visible = (id) => views.find((view) => view.id === id)?.accountPickerDefault;
+	for (const id of ["deepseek-official", "qwen-token-plan-cn", "opencode-go", "custom-relay", "explicit-monitor"]) assert.equal(visible(id), true, id);
+	for (const id of ["claude-code", "other-cli", "commandcode"]) assert.equal(visible(id), false, id);
+	assert.throws(() => validateAccountConfig({ monitors: { "opencode-go": { adapter: "opencode-go", allowOpenCodeLocalAuth: "yes" } } }), /allowOpenCodeLocalAuth/);
+}
+
+{
+	let reads = 0;
+	const deps = {
+		homedir: () => "/synthetic-home",
+		readFile: async () => { reads += 1; return JSON.stringify({ "opencode-go": { type: "api", key: "synthetic-key" } }); },
+		fetch: async () => jsonResponse({ usage: { rolling: { percent: 10 }, weekly: { percent: 20 } } })
+	};
+	const standard = resolveAccountSpec({ id: "opencode-go" }, validateAccountConfig());
+	assert.equal((await queryAccount(standard, credentials({}), deps)).status, "not-configured");
+	assert.equal(reads, 0);
+	const optedIn = resolveAccountSpec({ id: "opencode-go" }, validateAccountConfig({ monitors: {
+		"opencode-go": { adapter: "opencode-go", allowOpenCodeLocalAuth: true }
+	} }));
+	assert.equal((await queryAccount(optedIn, credentials({}), deps)).status, "ok");
+	assert.equal(reads, 1);
+	const explicit = resolveAccountSpec({ id: "opencode-go" }, validateAccountConfig({ monitors: {
+		"opencode-go": { adapter: "opencode-go", credentialRef: "MISSING_KEY", allowOpenCodeLocalAuth: true }
+	} }));
+	assert.equal((await queryAccount(explicit, credentials({}), deps)).status, "not-configured");
+	assert.equal(reads, 1, "an explicit credential reference must not fall back to local CLI credentials");
+}
+
 // Newer real DSH settings services expose effective values through describe(),
 // including profiles whose loader entry has a non-default namespace.
 for (const mode of ["balance", "subscription"]) {

@@ -489,6 +489,17 @@ console.log("localized token units, rounding promotion, full tooltips and locale
 // Balance and subscription providers share one account-card frame. Only the
 // selected provider is rendered; the inner payload varies by account mode.
 const { ProviderAccountCard, buildProviderChoices, buildProviderPickerChoices, providerChoiceLabel } = exports_;
+{
+	const entries = [
+		{ id: "qwen-token-plan-cn", accountPickerDefault: true },
+		{ id: "opencode-go", accountPickerDefault: true },
+		{ id: "configured-custom-relay", accountPickerDefault: true },
+		{ id: "unknown-cli", accountPickerDefault: false },
+		{ id: "other-account", accountPickerDefault: false }
+	];
+	assert.deepEqual(buildProviderChoices(entries).map((entry) => entry.id), entries.slice(0, 3).map((entry) => entry.id));
+	assert.deepEqual(buildProviderChoices(entries, true).map((entry) => entry.id), entries.map((entry) => entry.id));
+}
 if (typeof providerChoiceLabel !== "function") throw new Error("provider choice presentation helper is missing");
 if (typeof buildProviderPickerChoices !== "function") throw new Error("synthetic provider choice policy must be testable");
 assert.equal(
@@ -1129,6 +1140,33 @@ if (integrationRenderer.root.findAllByProps({ "data-budget-period": "daily" }).l
 	throw new Error("configured budget state must integrate into the existing usage panel");
 }
 await act(async () => { integrationRenderer.unmount(); });
+
+// A hidden legacy selection is retained and restored only when explicitly enabled.
+const beforeScopeFetch = globalThis.fetch;
+globalThis.fetch = async (path) => {
+	if (String(path).includes("/providers")) return responseFixture({ ok: true, providers: [
+		{ id: "deepseek-official", displayName: "DeepSeek", configured: true, accountPickerDefault: true },
+		{ id: "legacy-cli", displayName: "Legacy CLI", configured: true, accountPickerDefault: false }
+	] });
+	if (String(path).includes("/account")) return responseFixture({ ok: true, account: { id: new URL(String(path), "http://test").searchParams.get("provider"), mode: "balance", status: "not-configured" } });
+	if (String(path).includes("/integrations/orcarouter")) return responseFixture({ ok: true, integration: { available: false, installed: false } });
+	return responseFixture(usageFixture);
+};
+writeSelectedProvider("legacy-cli", localStorage);
+let scopeRenderer;
+await act(async () => { scopeRenderer = TestRenderer.create(react.createElement(UsageStatsPanel, { wide: true, t: panelTranslate })); await flushPanelEffects(); });
+await act(async () => { scopeRenderer.root.findByProps({ "data-usage-stats-badge": true }).props.onClick(); await flushPanelEffects(); });
+let scopePicker = scopeRenderer.root.findByProps({ "aria-label": "account.provider" });
+assert.equal(scopePicker.props.value, "deepseek-official");
+assert.equal(scopePicker.props.children.some((item) => item.props.value === "legacy-cli"), false);
+assert.equal(readSelectedProvider(localStorage), "legacy-cli");
+const moreAccounts = scopeRenderer.root.findAllByType("label").find((label) => label.props.children?.[1] === "account.showOther");
+await act(async () => { moreAccounts.findByType("input").props.onChange({ target: { checked: true } }); await flushPanelEffects(); });
+scopePicker = scopeRenderer.root.findByProps({ "aria-label": "account.provider" });
+assert.equal(scopePicker.props.value, "legacy-cli");
+assert.equal(scopePicker.props.children.some((item) => item.props.value === "legacy-cli"), true);
+await act(async () => { scopeRenderer.unmount(); });
+globalThis.fetch = beforeScopeFetch;
 
 // A limited window can arrive without a percentage; the live control must
 // surface the warning visually and to assistive technology without inventing 0%.

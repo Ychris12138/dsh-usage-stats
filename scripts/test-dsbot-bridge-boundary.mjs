@@ -10,8 +10,13 @@ assert.match(expectedBundleSha256, /^[a-f0-9]{64}$/, 'Candidate SHA-256 must be 
 const bridge = readFileSync(bridgePath, 'utf8');
 const bundle = readFileSync(bundlePath, 'utf8');
 const hash = s => createHash('sha256').update(s).digest('hex');
-// The bridge is pinned; the caller identifies the candidate being verified.
-assert.equal(hash(bridge), '9defaf9bdd7d9ce8a28c989885633926f17ea1092ffe386510fbae3f7990992a');
+// Pin each reviewed source version, including its static import boundary.
+const bridges = new Map([
+ ['9defaf9bdd7d9ce8a28c989885633926f17ea1092ffe386510fbae3f7990992a', { version: '0.4.11', imports: 10 }],
+ ['f451dd5f102704f6513b14479a101b18ffe2bcc8e19c33c1dce28eafa5fe59cd', { version: '0.4.14', imports: 9 }],
+]);
+const bridgeInfo = bridges.get(hash(bridge));
+assert.ok(bridgeInfo, 'Unreviewed DS Bot bridge SHA-256');
 assert.equal(hash(bundle), expectedBundleSha256, 'Candidate bundle SHA-256 mismatch');
 const require = createRequire(import.meta.url);
 const React = require('react');
@@ -39,11 +44,13 @@ const context = vm.createContext(sandbox);
 // Static import boundaries are stubbed explicitly; all loader function bodies
 // remain unchanged. This is not an installation/build of the DS Bot app.
 const imports = bridge.match(/^import .* from .*$/gm) ?? [];
-assert.equal(imports.length, 10);
+assert.equal(imports.length, bridgeInfo.imports);
 vm.runInContext(bridge.replace(/^import .* from .*\n/gm,'').replace(/^export /gm,'')+'\nglobalThis.makeLoader=createDshClientLoader;',context);
 let loads = 0;
 const loader = sandbox.makeLoader({ targetGlobal:sandbox,
- seedOverrides:{ '@deepseek-ai/dsh-client-ui-primitives':{} },
+ // Both seeds are explicit stubs: this check does not exercise 0.4.14's
+ // bundled seed/chunk loading, metadata stylesheets or real slot runtime.
+ seedOverrides:{ '@deepseek-ai/dsh-client-ui-primitives':{}, '@deepseek-ai/dsh-client-ui-slots':{} },
  scriptLoader:async()=>{ loads++;vm.runInContext(bundle,context); },
  fetchImpl:async()=>{ throw new Error('network forbidden in loader-boundary check'); } });
 const ctx = { id:'fixture', effect(fn) { const cleanup=fn();if(typeof cleanup==='function')cleanups.push(cleanup);return cleanup; },
@@ -63,4 +70,4 @@ for(let cycle=0;cycle<2;cycle++) {
  assert.equal(styles.filter(e=>e.hasAttribute('data-plugin')).length,0);
 }
 assert.equal(loads,2);
-console.log('Pinned DS Bot bridge + actual candidate: load, registration, SSR badge, cleanup and reload passed with stubbed host boundaries; no Electron/account acceptance');
+console.log(`Pinned DS Bot ${bridgeInfo.version} bridge + actual candidate: load, registration, SSR badge, cleanup and reload passed with stubbed host boundaries; no Electron/account acceptance`);

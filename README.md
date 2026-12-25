@@ -542,13 +542,15 @@ npx --yes github:Ychris12138/dsh-usage-stats --check
 
 ## 隐私与安全 / Privacy & security
 
-- API Key、OpenCode `auth.json`、Cookie 与管理 PAT 不会进入浏览器响应、插件缓存或日志。
+- 凭据仅在服务端使用，不主动输出到浏览器响应、插件缓存或日志。账户查询统一检查上游快照是否回显本次 HTTP 请求实际发送的认证 header 值或其 URL 编码形式，并覆盖智谱套餐名的已知规范化；命中后返回固定 `invalid-response`。该检查不覆盖无法获知凭据的宿主/CLI 服务，也不保证识别任意变形或部分回显。
 - Sub2API `sub2api-auth` 复用 provider 自己的推理 API Key（模型页已配置的那个），不会再引入或落盘额外的面板凭据。
 - 自定义 monitor 默认要求 HTTPS、同源相对路径、手动 redirect 和 JSON 响应，body 上限为 1 MiB。
 - 账户查询发凭据前会筛选域名的 IPv4/IPv6 解析结果并固定一个允许的连接地址，优先使用公网地址；HTTPS 域名解析到 `198.18.0.0/15` 时可作为 Clash/Mihomo 等代理的 synthetic fake-IP 使用。字面量 `198.18/15`、其他私网/特殊地址仍默认拒绝。千问设备授权使用固定的官方 HTTPS 地址和禁止重定向策略，不经过账户查询的地址固定逻辑。
 - `usageBaseURL` 禁止内嵌 username/password；`Authorization`、`X-API-Key`、`API-Key` 等 header 必须由 credential ref 注入。
 - 九个数据端点仅接受 GET；OrcaRouter 集成路由的 GET 只返回布尔状态，POST 仅在用户点击后执行局部 settings mutation。千问授权路由只允许显式的 start/poll/disconnect 操作，不向浏览器返回访问令牌。集成 POST 均要求非简单自定义 action header；所有路由同时校验 peer socket 与 Host，支持 IPv4、IPv4-mapped IPv6 和 `[::1]:port`。
-- 用量缓存 `~/.dsh/storages/usage-stats-cache.json` 只保存聚合 Token、会话 id、不透明 revision 与折叠游标，不保存提示词、回复或文件路径。
+- 用量缓存 `~/.dsh/storages/usage-stats-cache.json` 保存聚合 Token、会话 id、会话标题、不透明 revision 与折叠游标。它不保存完整提示词、回复或文件路径，但标题可能由用户消息生成并包含敏感内容；标题也会出现在 usage 响应及会话 CSV/JSON 导出中，分享前请检查。
+
+回环访问不等于仅当前用户可访问：能够连接宿主端口的其他本地进程或同机用户也可能读取用量、余额与标题，需依赖操作系统和宿主访问控制。
 
 本机反向代理会让插件看到代理自身的回环地址。请勿把端点经反向代理暴露到局域网或公网；确需代理时必须在代理层增加可靠认证与访问控制。安全问题请按 [SECURITY.md](SECURITY.md) 私下报告。
 

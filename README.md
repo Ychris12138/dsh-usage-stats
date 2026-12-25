@@ -482,9 +482,9 @@ Passion（provider id 为 `passion` 或域名为 `*.passionapi.com`）会自动�
 4. “最近会话费用”只显示 `costComplete=true` 的完整估算；未知价格或混合币种会话不会展示误导性的部分金额，完整 session 数据仍可通过 CSV/JSON 导出。
 5. 标题栏刷新会更新 Token、provider 列表，并强制刷新当前账户。
 
-### 安全导出 / Secret-free export
+### 导出与隐私 / Export privacy
 
-三个下载端点只导出聚合后的白名单字段，不包含 credential ref/value、Authorization、Cookie、上游原始响应、prompt/reply 或文件路径：
+三个下载端点导出聚合后的白名单字段，不主动导出配置中的凭据、上游原始响应、消息正文或文件路径。会话标题会包含在会话 CSV 和 JSON 中，可能来自用户消息，甚至与短消息完全相同；其中也可能包含用户输入的敏感信息，分享前请检查：
 
 - `/api/usage-stats/export/daily.csv`：每天 × provider/model 的四类 Token 与完整费用估算。
 - `/api/usage-stats/export/sessions.csv`：session 标题、provider/model 集合、Token、完整费用估算和最后活动时间。
@@ -552,7 +552,7 @@ npx --yes github:Ychris12138/dsh-usage-stats --check
 - 账户查询发凭据前会筛选域名的 IPv4/IPv6 解析结果并固定一个允许的连接地址，优先使用公网地址；HTTPS 域名解析到 `198.18.0.0/15` 时可作为 Clash/Mihomo 等代理的 synthetic fake-IP 使用。字面量 `198.18/15`、其他私网/特殊地址仍默认拒绝。千问设备授权使用固定的官方 HTTPS 地址和禁止重定向策略，不经过账户查询的地址固定逻辑。
 - `usageBaseURL` 禁止内嵌 username/password；`Authorization`、`X-API-Key`、`API-Key` 等 header 必须由 credential ref 注入。
 - 九个数据端点仅接受 GET；OrcaRouter 集成路由的 GET 只返回布尔状态，POST 仅在用户点击后执行局部 settings mutation。千问授权路由只允许显式的 start/poll/disconnect 操作，不向浏览器返回访问令牌。集成 POST 均要求非简单自定义 action header；所有路由同时校验 peer socket 与 Host，支持 IPv4、IPv4-mapped IPv6 和 `[::1]:port`。
-- 用量缓存 `~/.dsh/storages/usage-stats-cache.json` 保存聚合 Token、会话 id、会话标题、不透明 revision 与折叠游标。它不保存完整提示词、回复或文件路径，但标题可能由用户消息生成并包含敏感内容；标题也会出现在 usage 响应及会话 CSV/JSON 导出中，分享前请检查。
+- 用量缓存 `~/.dsh/storages/usage-stats-cache.json` 保存聚合 Token、会话 id、会话标题、不透明 revision 与折叠游标，不单独保存消息正文、回复或文件路径。标题可能由用户消息生成并包含敏感内容，甚至与短消息完全相同；标题也会出现在 usage 响应及会话 CSV/JSON 导出中，分享前请检查。
 
 回环访问不等于仅当前用户可访问：能够连接宿主端口的其他本地进程或同机用户也可能读取用量、余额与标题，需依赖操作系统和宿主访问控制。
 

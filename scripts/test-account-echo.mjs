@@ -42,6 +42,35 @@ for (const adapter of ['new-api', 'general', 'sub2api-auth']) {
   assert.ok(!exported.includes(key));
  }
 }
+// The direct Sub2API path can carry provider-controlled window names as well
+// as plan names. Neither may expose a sent credential.
+{
+ const spec = resolveAccountSpec({ id: 'relay', baseURL: 'https://relay.example.invalid', apiKeyEnv: 'TEST_KEY' }, validateAccountConfig({ monitors: { relay: { adapter: 'sub2api' } } }));
+ for (const echoedField of ['plan', 'window', null]) {
+  const snapshot = await queryAccount(spec, credentials, { fetch: async () => response({
+   mode: 'quota_limited', planName: echoedField === 'plan' ? key : 'normal plan',
+   quota: { used: 1, limit: 10 }, rate_limits: [{ window: echoedField === 'window' ? key : '5h', used: 1, limit: 10 }]
+  }) });
+  assert.equal(snapshot.status, echoedField ? 'invalid-response' : 'ok', `Sub2API ${echoedField}`);
+  assert.ok(!JSON.stringify(snapshot).includes(key));
+ }
+}
+// Z.ai normalizes upstream plan names before queryAccount sees them. A relay
+// echo must not evade the boundary merely because '-' became a space.
+{
+ const secret = 'zai-cn-secret';
+ const spec = resolveAccountSpec({ id: 'zai-coding-cn' }, validateAccountConfig());
+ const credentialStore = { resolve: async ref => ref === 'ZAI_API_KEY' ? { value: secret } : undefined };
+ for (const value of [secret, 'GLM Coding Pro']) {
+  const snapshot = await queryAccount(spec, credentialStore, { fetch: async url =>
+   String(url).endsWith('/quota/limit')
+    ? response({ data: { limits: [{ type: 'TOKENS_LIMIT', unit: 3, number: 5, percentage: 25 }] } })
+    : response({ data: [{ product_name: value }] })
+  });
+  assert.equal(snapshot.status, value === secret ? 'invalid-response' : 'ok', 'Z.ai normalized plan credential echo');
+  assert.ok(!JSON.stringify(snapshot).includes('Zai Cn Secret'));
+ }
+}
 // A management fallback uses a different token; protect both attempts without
 // resolving unrelated credentials or falling back after authentication errors.
 {

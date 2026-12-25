@@ -542,7 +542,7 @@ npx --yes github:Ychris12138/dsh-usage-stats --check
 
 ## 隐私与安全 / Privacy & security
 
-- 凭据仅在服务端使用，不主动输出到浏览器响应、插件缓存或日志。账户查询统一检查上游快照是否回显本次 HTTP 请求实际发送的认证 header 值或其 URL 编码形式；命中后返回固定 `invalid-response`。该检查不覆盖无法获知凭据的宿主/CLI 服务，也不保证识别任意变形或部分回显。
+- 凭据仅在服务端使用，不主动输出到浏览器响应、插件缓存或日志。账户查询统一检查上游快照是否回显本次 HTTP 请求实际发送的认证 header 值或其 URL 编码形式，并覆盖智谱套餐名的已知规范化；命中后返回固定 `invalid-response`。该检查不覆盖无法获知凭据的宿主/CLI 服务，也不保证识别任意变形或部分回显。
 - Sub2API `sub2api-auth` 复用 provider 自己的推理 API Key（模型页已配置的那个），不会再引入或落盘额外的面板凭据。
 - 自定义 monitor 默认要求 HTTPS、同源相对路径、手动 redirect 和 JSON 响应，body 上限为 1 MiB。
 - 账户查询发凭据前会筛选域名的 IPv4/IPv6 解析结果并固定一个允许的连接地址，优先使用公网地址；HTTPS 域名解析到 `198.18.0.0/15` 时可作为 Clash/Mihomo 等代理的 synthetic fake-IP 使用。字面量 `198.18/15`、其他私网/特殊地址仍默认拒绝。千问设备授权使用固定的官方 HTTPS 地址和禁止重定向策略，不经过账户查询的地址固定逻辑。

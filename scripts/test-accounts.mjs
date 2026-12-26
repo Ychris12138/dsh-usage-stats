@@ -230,6 +230,34 @@ for (const mode of ["balance", "subscription"]) {
 }
 
 {
+	// #191: cover the subscription collector as well as the shared transport.
+	const spec = resolveAccountSpec({ id: "opencode-go" }, validateAccountConfig());
+	const store = credentials({ OPENCODE_API_KEY: "synthetic-opencode-key" });
+	const addresses = [{ address: "2606:4700:4700::1111", family: 6 }, { address: "1.1.1.1", family: 4 }];
+	for (const outcome of ["ok", "all-addresses-unreachable", "dns-resolution-failed", "timeout", "unknown"]) {
+		const attempts = [];
+		const snapshot = await queryAccount(spec, store, {
+			lookup: async () => outcome === "dns-resolution-failed" ? [] : addresses,
+			requestPinned: async (_url, address) => {
+				attempts.push(address.family);
+				const error = new Error("private failure detail");
+				if (outcome === "timeout") throw Object.assign(error, { name: "TimeoutError" });
+				if (outcome === "unknown") throw Object.assign(error, { safeReason: "private failure detail" });
+				if (address.family === 6 || outcome !== "ok") throw Object.assign(error, { code: "ETIMEDOUT" });
+				return jsonResponse({ usage: { rolling: { percent: 12 } } });
+			}
+		});
+		assert.equal(snapshot.status, outcome === "ok" ? "ok" : "unavailable");
+		assert.deepEqual(attempts, outcome === "dns-resolution-failed" ? [] :
+			["timeout", "unknown"].includes(outcome) ? [6] : [6, 4]);
+		if (outcome === "ok") assert.equal(snapshot.windows[0].remainingPercent, 88);
+		else assert.equal(snapshot.reason, outcome);
+		assert.doesNotMatch(JSON.stringify(snapshot), /synthetic-opencode-key|private failure detail/);
+	}
+	console.log("OpenCode Go IPv6 fallback and safe network diagnostics ok");
+}
+
+{
 	const secret = "opencode-go-native-test-key";
 	const service = createAccountService({
 		credentials: credentials({ OPENCODE_API_KEY: secret, OPENCODE_GO_API_KEY: "other-legacy-account" }),
@@ -2447,6 +2475,45 @@ console.log("snapshot -> " + snapshot.status);
 		await new Promise((resolve) => server.close(resolve));
 	}
 	console.log("real socket IPv6 failure falls back to pinned IPv4 without escaping ok");
+}
+
+{
+	// A keep-alive socket outlives the request. No completed balance query
+	// should leave its error forwarder (and the request it captures) behind.
+	const { default: http } = await import("node:http");
+	const previousAgent = http.globalAgent;
+	const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
+	const server = http.createServer((_req, res) => {
+		res.writeHead(200, { "content-type": "application/json" });
+		res.end(JSON.stringify({ balance: 11, currency: "USD" }));
+	});
+	await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+	try {
+		http.globalAgent = agent;
+		const baseURL = `http://localhost:${server.address().port}/v1`;
+		const spec = resolveAccountSpec({ ...relay, baseURL }, validateAccountConfig({ monitors: {
+			"relay-a": { adapter: "general", allowPrivateNetwork: true, allowInsecure: true }
+		} }));
+		let firstSocket, initialCount;
+		for (let i = 0; i < 15; i++) {
+			const account = await queryAccount(spec, credentials({ RELAY_A_KEY: "sk-relay" }), {
+				lookup: async () => [{ address: "127.0.0.1", family: 4 }]
+			});
+			assert.equal(account.status, "ok");
+			await new Promise(resolve => setImmediate(resolve));
+			const [socket] = Object.values(agent.freeSockets).flat();
+			assert.ok(socket, "completed request must return a socket to the test pool");
+			firstSocket ??= socket;
+			initialCount ??= socket.listenerCount("error");
+			assert.ok(socket === firstSocket, "fixture must reuse the original connection");
+			assert.equal(socket.listenerCount("error"), initialCount, "error listeners must not grow across refreshes");
+		}
+	} finally {
+		http.globalAgent = previousAgent;
+		agent.destroy();
+		await new Promise(resolve => server.close(resolve));
+	}
+	console.log("pinned keep-alive socket listener count stable over 15 balance queries");
 }
 
 {

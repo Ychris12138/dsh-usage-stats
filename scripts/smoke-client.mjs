@@ -266,6 +266,9 @@ const markup = renderToStaticMarkup(react.createElement(UsageStatsPanel, { wide:
 if (!markup.includes("用量/余额") && !markup.includes("panel.badge")) throw new Error("badge label missing from markup");
 const railMarkup = renderToStaticMarkup(react.createElement(UsageStatsPanel, { wide: false, t: (key) => key }));
 if (!railMarkup.includes("usg_rail") || !railMarkup.includes("data-usage-stats-badge")) throw new Error("collapsed rail must retain the sidebar Usage Stats action");
+assert.ok(railMarkup.includes("usg_collapsedRail"));
+assert.ok(!markup.includes("usg_collapsedRail"), "a wide sidebar must not activate the collapsed rail layout");
+assert.ok(!renderToStaticMarkup(react.createElement(UsageStatsPanel, { wide: false, floating: true, t: key => key })).includes("usg_collapsedRail"));
 assert.ok(!markup.includes("usg_dsbot"), "ordinary DSH must retain its own appearance");
 window.dshBot = { registerTheme() {} };
 window.getComputedStyle = () => ({ getPropertyValue: () => "#123456" });
@@ -275,6 +278,29 @@ window.getComputedStyle = () => ({ getPropertyValue: () => "" });
 assert.ok(!renderToStaticMarkup(react.createElement(UsageStatsPanel, { wide: false, t: (key) => key })).includes("usg_dsbot"), "missing theme tokens must leave the DSH appearance intact");
 delete window.getComputedStyle;
 delete window.dshBot;
+// Standalone DS Bot exposes primitive components without their SVG sprites.
+// Its mode is independent of the theme registry used by the DSH plugin.
+{
+	const previousQuery = document.querySelector;
+	let surface = "bot";
+	try {
+		document.querySelector = (selector) => selector === "style[data-dsb-dsh-tokens]" ? {}
+			: selector === ".dsb-frame[data-surface]" ? { getAttribute: () => surface } : null;
+		const standalone = captured.factory((name) => ({
+			react, "react/jsx-runtime": jsxRuntime, "react-dom": { createPortal: node => node },
+			"@deepseek-ai/dsh-client-ui-primitives": primitivesSurface(currentIcons)
+		})[name]);
+		const render = () => renderToStaticMarkup(react.createElement(standalone.UsageStatsPanel, { wide: false, t: key => key }));
+		assert.match(render(), /usg_dsbot/);
+		assert.match(render(), /<svg[^>]*>\s*<path/);
+		assert.doesNotMatch(render(), /data-icon-stub/);
+		surface = "agent";
+		assert.doesNotMatch(render(), /usg_dsbot|usg_floating/);
+		assert.match(render(), /<svg[^>]*>\s*<path/);
+	} finally {
+		document.querySelector = previousQuery;
+	}
+}
 console.log("sidebar render ok, wide/rail markup:", markup.length, railMarkup.length);
 
 // The same panel against the other supported primitive surfaces: the 0.1.7 icon

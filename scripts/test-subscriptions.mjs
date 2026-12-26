@@ -99,7 +99,7 @@ const noLocalAuth = {
 
 {
 	const calls = [];
-	const providers = await collectSubscriptions(credentials({}), {}, {
+	const providers = await collectSubscriptions(credentials({}), { allowOpenCodeLocalAuth: true }, {
 		homedir: () => "/users/demo",
 		readFile: async (path) => {
 			assert.equal(String(path).replaceAll("\\", "/"), "/users/demo/.local/share/opencode/auth.json");
@@ -115,6 +115,16 @@ const noLocalAuth = {
 	assert.equal(providers[0].status, "ok");
 	assert.deepEqual(calls, ["https://opencode.ai/inference/go/v1/usage"]);
 	console.log("OpenCode auth.json fallback ok");
+}
+
+{
+	let reads = 0;
+	const providers = await collectSubscriptions(credentials({}), {}, {
+		readFile: async () => { reads += 1; throw new Error("unexpected local CLI credential read"); },
+		fetch: async () => { throw new Error("unexpected request"); }
+	});
+	assert.equal(providers[0].status, "not-configured");
+	assert.equal(reads, 0, "local OpenCode credentials require explicit opt-in");
 }
 
 {

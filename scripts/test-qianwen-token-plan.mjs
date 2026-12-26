@@ -57,6 +57,19 @@ const result = await queryQianwenPersonalPlan(authorized.credential, { fetch: mo
 assert.deepEqual(result, { status: "ok", plan: "Qianwen Token Plan essential", windows: [{ kind: "monthly", usedPercent: 0.9, remainingPercent: 99.1, resetsAt: "2026-12-12T16:00:00.000Z" }], quota: { total: 45000, unit: "credits" } });
 assert.equal(JSON.stringify(result).includes("secret"), false);
 assert.equal(seen.length, 4);
+function missingPlanFields(missingActions) {
+	const ordinary = mock();
+	return async (raw, init) => {
+		const response = await ordinary(raw, init);
+		const action = new URL(raw).searchParams.get("api")?.split("/").at(-1);
+		return missingActions.includes(action) ? reply(wrap(undefined)) : response;
+	};
+}
+assert.deepEqual(await queryQianwenPersonalPlan(authorized.credential, { fetch: missingPlanFields(["subscription", "usage"]), now: () => epoch }), {
+	status: "unavailable", reason: "qianwen-plan-data-missing", windows: []
+});
+await assert.rejects(queryQianwenPersonalPlan(authorized.credential, { fetch: missingPlanFields(["subscription"]), now: () => epoch }), { code: "qianwen-invalid-response" });
+await assert.rejects(queryQianwenPersonalPlan(authorized.credential, { fetch: missingPlanFields(["usage"]), now: () => epoch }), { code: "qianwen-invalid-response" });
 await assert.rejects(queryQianwenPersonalPlan(authorized.credential, { fetch: mock({ per1MonthPercentage: 1.1 }), now: () => epoch }), { code: "qianwen-invalid-response" });
 const weekly = await queryQianwenPersonalPlan(authorized.credential, { fetch: mock({ per1WeekPercentage: 0.25 }), now: () => epoch });
 assert.equal(weekly.windows[0].kind, "weekly");
@@ -78,6 +91,10 @@ assert.equal(account.provenance, "experimental");
 assert.equal(account.windows[0].remainingPercent, 99.1);
 assert.deepEqual(account.quota, { total: 45000, unit: "credits" });
 assert.equal(JSON.stringify(account).includes("secret"), false);
+const missingPlanAccount = await queryAccount(spec, credentials, { fetch: missingPlanFields(["subscription", "usage"]), now: () => epoch });
+assert.equal(missingPlanAccount.status, "unavailable");
+assert.equal(missingPlanAccount.reason, "qianwen-plan-data-missing");
+assert.deepEqual(missingPlanAccount.windows, []);
 let pinnedRequests = 0;
 const pinnedAccount = await queryAccount(spec, credentials, {
 	now: () => epoch,

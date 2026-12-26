@@ -1,6 +1,6 @@
 # dsh-usage-stats
 
-<!-- stable-version: 0.3.9 -->
+<!-- stable-version: 0.3.10 -->
 
 [![GitHub Release](https://img.shields.io/github/v/release/Ychris12138/dsh-usage-stats?display_name=tag&sort=semver&color=1f6feb)](https://github.com/Ychris12138/dsh-usage-stats/releases/latest)
 [![CI](https://github.com/Ychris12138/dsh-usage-stats/actions/workflows/ci.yml/badge.svg)](https://github.com/Ychris12138/dsh-usage-stats/actions/workflows/ci.yml)
@@ -34,14 +34,14 @@ Provider balances, subscription quotas, and token-usage analytics for the DeepSe
 
 ## 快速安装 / Quick start
 
-本版本为 `@ychris12138/dsh-usage-stats@0.3.9`。npm 与市场安装要求该精确版本已经发布；发布前验收使用从冻结提交构建并核对哈希的本地 `.tgz`。
+本版本为 `@ychris12138/dsh-usage-stats@0.3.10`。npm 与市场安装要求该精确版本已经发布；发布前验收使用从冻结提交构建并核对哈希的本地 `.tgz`。
 
 基础功能支持 `@deepseek-ai/dsh >= 0.1.0-rc.6`。安装时选择实际使用的 profile：命令行网页通常是 `web`，Desktop 使用 `desktop`；不要把插件装到另一个 profile 后只刷新当前窗口。DSH Desktop 的 **DeepSeek Account 登录余额**接入依赖 DSH `0.2.0-rc.2+` 提供的 Host account service；旧版 Harness 仍继续使用 API Key 余额路径。
 
 确认 npm 上存在本版本后，优先安装精确版本；DSH Desktop Market 使用同一个包：
 
 ```bash
-dsh plugin --profile web add "@ychris12138/dsh-usage-stats@0.3.9"
+dsh plugin --profile web add "@ychris12138/dsh-usage-stats@0.3.10"
 ```
 
 Desktop 安装时将上面的 `--profile web` 改为 `--profile desktop`，并使用 Desktop 对应的 DSH CLI。只有明确测试未发布 source/RC 时才使用 GitHub 来源；验收指定候选版本时优先安装从该提交打出的本地 `.tgz`，以免跟随分支变化。GitHub `main` 可能领先 npm stable。
@@ -59,10 +59,10 @@ Desktop 安装时将上面的 `--profile web` 改为 `--profile desktop`，并�
 - `catalog/catalog-source.json` — 来源 manifest（`catalog-source.schema.json` v1.0.0）
 - `catalog/v1/plugins.json` — 标准 provider page（`catalog-provider-page.schema.json` v1.0.0）
 
-**使用前提（重要）**：市场托管安装只接受 npm registry 的精确稳定版本，git 条目仅可浏览。`dsh-usage-stats` 这个 npm 名已被其他项目占用，因此目录条目身份使用 `@ychris12138/dsh-usage-stats`。本版本 package 与 catalog 元数据均为 `0.3.9`；目录中的版本号不代表 npm 发布已完成。每个新版本都按以下顺序发布：
+**使用前提（重要）**：市场托管安装只接受 npm registry 的精确稳定版本，git 条目仅可浏览。`dsh-usage-stats` 这个 npm 名已被其他项目占用，因此目录条目身份使用 `@ychris12138/dsh-usage-stats`。本版本 package 与 catalog 元数据均为 `0.3.10`；目录中的版本号不代表 npm 发布已完成。每个新版本都按以下顺序发布：
 
 1. 在 release 分支运行 `npm run release:sync -- <version>` 同步 package、lockfile、README 与 catalog，检查候选包；更新 `.github/release-integrity.json`，记录冻结包的版本和 SHA-512 integrity。Pages 在部署前核对 npm 上的精确版本及 integrity；未发布或不匹配时保留旧目录。
-2. 从冻结的 `.tgz` 发布 scoped 公共包：`npm publish /absolute/path/to/ychris12138-dsh-usage-stats-0.3.9.tgz --access public --registry=https://registry.npmjs.org/`，再核对 registry tarball 与冻结包的哈希。
+2. 从冻结的 `.tgz` 发布 scoped 公共包：`npm publish /absolute/path/to/ychris12138-dsh-usage-stats-0.3.10.tgz --access public --registry=https://registry.npmjs.org/`，再核对 registry tarball 与冻结包的哈希。
 3. npm 包核验通过后，合并发布提交，或在发布提交已合并时手动重新运行 Pages 工作流；核验 `https://ychris12138.github.io/dsh-usage-stats/v1/plugins` 的精确版本（manifest 与 endpoint 必须同源、HTTPS 443、无凭据）。
 4. 在 DSH 插件市场 → 来源管理 → 添加来源，粘贴 manifest URL：`https://ychris12138.github.io/dsh-usage-stats/catalog-source.json`，选择后即可走「可恢复安装边界」GUI 安装。
 
@@ -85,6 +85,8 @@ npx --yes github:Ychris12138/dsh-usage-stats
 ```
 
 安装器会把运行文件复制到 `~/.dsh/profiles/node_modules/@ychris12138/dsh-usage-stats`，并在 `profiles/web/cordis.patch.yml` 中以带引号的 scoped identity 幂等启用插件。重复运行即可更新，不会重复追加配置；旧版 `name: dsh-usage-stats` 和未加引号的 `name: @ychris12138/dsh-usage-stats` 会自动迁移。设置了 `DSH_HOME` 时使用该目录。
+
+兼容安装器默认启用 `web` profile；要安装到其他 profile，可显式传入 `--profile desktop` 或 `--profile ds-bot`。独立 DS Bot 使用其自身的数据目录，需先将 `DSH_HOME` 设为该目录并使用 `--profile ds-bot`，然后重启 DS Bot。它不会沿用普通 DSH 的数据目录。独立 DS Bot 0.4.15 的 Bot 侧栏底部会显示圆形统计图标。若使用 DSH 内的 DS Bot 插件，原生底栏可能被遮挡，请先点一下输入框外的空白区域，再按 Option/Alt + Shift + U 开启备用入口。
 
 `dsh plugin` 与 `npx` 是两条独立安装路径，请选择其中一种；不要同时保留手工 Cordis entry 和 bundle 注册，否则会重复挂载。
 
@@ -145,6 +147,8 @@ MiniMax 区域优先级为 `monitors.<id>.region` > `MINIMAX_API_REGION` > route
 在供应商下拉框选择「千问 Token Plan」或已有的 `qwen-token-plan-cn` 模型路由，点击「连接千问账户」，阅读授权说明并打开千问官方页面。完成授权后回到插件，点击「已授权，检查连接」。授权令牌由 DSH 凭据服务保存，授权到期后可重新连接；卡片中的「移除本机授权」只删除 DSH 本地凭据，不代表撤销千问服务端的授权。默认本机凭据提供者使用仅所有者可访问的文件，其他宿主的存储方式可能不同。请在千问授权页面核对账户管理权限。
 
 授权失效时，可重新连接或直接移除本机授权。移除不需要重新完成授权。
+
+授权成功但千问同时未返回个人套餐与用量数据时，卡片会提示在官方控制台核对账号和订阅状态；这可能是没有有效套餐，也可能是账号不匹配或接口发生变化，不会自动判定套餐到期或显示零额度。
 
 目前仅支持千问 AI 平台中国区个人版。显示订阅窗口已用百分比、重置时间和接口提供的基础 Credits 额度；基础额度不含加油包，百分比也不是现金余额或剩余 Token 数量。该路径依赖官方 CLI 使用的接口，接口变动可能导致失效；团队版和国际版暂不支持。
 
@@ -296,7 +300,7 @@ OLLAMA_API_KEY: sk-ollama-your-key
 COMMANDCODE_API_KEY: user-your-command-code-key
 ```
 
-OpenCode Go 原生路由先读取当前 DSH 使用的 `OPENCODE_API_KEY`，缺少时才兼容旧 `OPENCODE_GO_API_KEY`，然后尝试旧版 OpenCode 的 `~/.local/share/opencode/auth.json`，最后才使用显式 `OPENCODE_GO_AUTH_COOKIE + OPENCODE_GO_WORKSPACE_ID` 兼容回退。显式 monitor/provider credential ref 始终优先，缺失时不借用本地文件或其他账户的凭据。先访问[官方文档所列](https://opencode.ai/docs/console/go/)的 `/inference/go/v1/usage`，仅在 404/405 时用同一密钥尝试旧路径；401/403/429 不重试或更换密钥。403 提示检查订阅及访问权限，不显示上游原始错误信息。
+OpenCode Go 原生路由先读取 DSH 使用的 `OPENCODE_API_KEY`，缺少时兼容旧 `OPENCODE_GO_API_KEY`，也支持显式配置的 `OPENCODE_GO_AUTH_COOKIE + OPENCODE_GO_WORKSPACE_ID`。从 0.3.10 起默认不读取其他工具的本地凭据。需要沿用旧版 OpenCode `auth.json` 的用户可为 `opencode-go` monitor 配置 `adapter: opencode-go` 和 `allowOpenCodeLocalAuth: true`；该选项只在没有显式 provider/monitor 凭据引用时生效。显式凭据引用始终优先，缺失时不借用其他账户。先访问[官方文档所列](https://opencode.ai/docs/console/go/)的 `/inference/go/v1/usage`，仅在 404/405 时用同一密钥尝试旧路径；401/403/429 不重试或更换密钥。403 提示检查订阅及访问权限，不显示上游原始错误信息。
 
 若账户卡片显示「未配置」，说明未找到凭据，还未发起额度查询。OpenCode V2 的凭据存储不再等同于旧 `auth.json`；已登录 OpenCode 不代表 DSH 已配置密钥。请在 DSH 的 OpenCode Go 模型设置中配置自己的 Console API Key，或在 DSH credentials 中配置上述引用。不要导出 OpenCode 的凭据数据库或把密钥、Cookie 贴到 issue；本插件不会扫描或解密 V2 凭据数据库。
 
@@ -466,7 +470,7 @@ Passion（provider id 为 `passion` 或域名为 `*.passionapi.com`）会自动�
 
 </details>
 
-支持的 adapter：`deepseek-balance`、`deepseek-account`、`openrouter-balance`、`moonshot-balance`、`zai-balance`、`orcarouter-balance`、`opencode-go`、`commandcode-goat`、`zai-token-plan`、`kimi-token-plan`、`minimax-token-plan`、`qianwen-token-plan`、`ollama`、`ark-coding-plan-cli`、`codearts-credits`、`new-api`、`sub2api`、`sub2api-auth`、`general`、`declarative`。
+账户下拉框默认显示支持查询的 DSH 供应商、已配置的 DSH 路由和显式 monitor；仅由宿主注册但未识别账户能力的路由，以及其他插件单独提供的账户，默认隐藏。“更多账户选项”可显示这些兼容入口；隐藏不会删除原有配置或手动选择。实际 DSH Token 用量统计不受此选项影响。支持的 adapter：`deepseek-balance`、`deepseek-account`、`openrouter-balance`、`moonshot-balance`、`zai-balance`、`orcarouter-balance`、`opencode-go`、`commandcode-goat`、`zai-token-plan`、`kimi-token-plan`、`minimax-token-plan`、`qianwen-token-plan`、`ollama`、`ark-coding-plan-cli`、`codearts-credits`、`new-api`、`sub2api`、`sub2api-auth`、`general`、`declarative`。
 
 `warning.warnBelow` 与 `warning.criticalBelow` 是余额绝对值阈值。具有总额度的余额和 Token Plan 会自动产生 `normal / warning / critical` 剩余比例状态（默认 30% / 10%）。
 
@@ -507,7 +511,7 @@ Constraints:
 
 Procedure:
 1. Confirm node, npx, and dsh are available.
-2. Resolve the actual profile first (Desktop: desktop; CLI web: web). Verify the exact version exists in npm, then install the version used by Desktop Market: `dsh plugin --profile web add "@ychris12138/dsh-usage-stats@0.3.9"` (or update the existing scoped package).
+2. Resolve the actual profile first (Desktop: desktop; CLI web: web). Verify the exact version exists in npm, then install the version used by Desktop Market: `dsh plugin --profile web add "@ychris12138/dsh-usage-stats@0.3.10"` (or update the existing scoped package).
 3. Use a local tarball built from the specified candidate commit when I ask to test an RC; use `github:Ychris12138/dsh-usage-stats` only for an explicitly requested source test.
 4. If dsh plugin is unavailable, use the compatible source installer only with my approval: `npx --yes github:Ychris12138/dsh-usage-stats`.
 5. Do not combine bundle installation with an existing manual dsh-usage-stats Cordis entry.
@@ -517,7 +521,7 @@ Procedure:
 
 Optional account setup (never handle secret values yourself):
 - OpenRouter account balance requires OPENROUTER_MANAGEMENT_KEY, not the inference key.
-- OpenCode Go uses DSH's OPENCODE_API_KEY, retains the legacy OPENCODE_GO_API_KEY fallback, and can reuse a legacy local auth.json when no explicit reference was selected.
+- OpenCode Go uses DSH's OPENCODE_API_KEY and retains the legacy OPENCODE_GO_API_KEY fallback. Reading a legacy local auth.json requires explicit monitor opt-in and is unavailable when an explicit credential reference is selected.
 - Z.ai uses ZAI_API_KEY; China accounts may set ZAI_API_REGION=bigmodel-cn.
 - Kimi and MiniMax use KIMI_API_KEY and MINIMAX_API_KEY. An id-only `kimi-coding` Host route defaults to `KIMI_CODING_API_KEY`; explicit monitor/provider references win, and custom endpoints must name their own credential. No monthly quota is inferred from a 5-hour window.
 - Never ask me to paste a key or browser cookie into chat.

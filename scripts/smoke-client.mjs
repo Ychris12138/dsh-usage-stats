@@ -266,6 +266,9 @@ const markup = renderToStaticMarkup(react.createElement(UsageStatsPanel, { wide:
 if (!markup.includes("用量/余额") && !markup.includes("panel.badge")) throw new Error("badge label missing from markup");
 const railMarkup = renderToStaticMarkup(react.createElement(UsageStatsPanel, { wide: false, t: (key) => key }));
 if (!railMarkup.includes("usg_rail") || !railMarkup.includes("data-usage-stats-badge")) throw new Error("collapsed rail must retain the sidebar Usage Stats action");
+assert.ok(railMarkup.includes("usg_collapsedRail"));
+assert.ok(!markup.includes("usg_collapsedRail"), "a wide sidebar must not activate the collapsed rail layout");
+assert.ok(!renderToStaticMarkup(react.createElement(UsageStatsPanel, { wide: false, floating: true, t: key => key })).includes("usg_collapsedRail"));
 assert.ok(!markup.includes("usg_dsbot"), "ordinary DSH must retain its own appearance");
 window.dshBot = { registerTheme() {} };
 window.getComputedStyle = () => ({ getPropertyValue: () => "#123456" });
@@ -275,6 +278,29 @@ window.getComputedStyle = () => ({ getPropertyValue: () => "" });
 assert.ok(!renderToStaticMarkup(react.createElement(UsageStatsPanel, { wide: false, t: (key) => key })).includes("usg_dsbot"), "missing theme tokens must leave the DSH appearance intact");
 delete window.getComputedStyle;
 delete window.dshBot;
+// Standalone DS Bot exposes primitive components without their SVG sprites.
+// Its mode is independent of the theme registry used by the DSH plugin.
+{
+	const previousQuery = document.querySelector;
+	let surface = "bot";
+	try {
+		document.querySelector = (selector) => selector === "style[data-dsb-dsh-tokens]" ? {}
+			: selector === ".dsb-frame[data-surface]" ? { getAttribute: () => surface } : null;
+		const standalone = captured.factory((name) => ({
+			react, "react/jsx-runtime": jsxRuntime, "react-dom": { createPortal: node => node },
+			"@deepseek-ai/dsh-client-ui-primitives": primitivesSurface(currentIcons)
+		})[name]);
+		const render = () => renderToStaticMarkup(react.createElement(standalone.UsageStatsPanel, { wide: false, t: key => key }));
+		assert.match(render(), /usg_dsbot/);
+		assert.match(render(), /<svg[^>]*>\s*<path/);
+		assert.doesNotMatch(render(), /data-icon-stub/);
+		surface = "agent";
+		assert.doesNotMatch(render(), /usg_dsbot|usg_floating/);
+		assert.match(render(), /<svg[^>]*>\s*<path/);
+	} finally {
+		document.querySelector = previousQuery;
+	}
+}
 console.log("sidebar render ok, wide/rail markup:", markup.length, railMarkup.length);
 
 // The same panel against the other supported primitive surfaces: the 0.1.7 icon
@@ -489,6 +515,17 @@ console.log("localized token units, rounding promotion, full tooltips and locale
 // Balance and subscription providers share one account-card frame. Only the
 // selected provider is rendered; the inner payload varies by account mode.
 const { ProviderAccountCard, buildProviderChoices, buildProviderPickerChoices, providerChoiceLabel } = exports_;
+{
+	const entries = [
+		{ id: "qwen-token-plan-cn", accountPickerDefault: true },
+		{ id: "opencode-go", accountPickerDefault: true },
+		{ id: "configured-custom-relay", accountPickerDefault: true },
+		{ id: "unknown-cli", accountPickerDefault: false },
+		{ id: "other-account", accountPickerDefault: false }
+	];
+	assert.deepEqual(buildProviderChoices(entries).map((entry) => entry.id), entries.slice(0, 3).map((entry) => entry.id));
+	assert.deepEqual(buildProviderChoices(entries, true).map((entry) => entry.id), entries.map((entry) => entry.id));
+}
 if (typeof providerChoiceLabel !== "function") throw new Error("provider choice presentation helper is missing");
 if (typeof buildProviderPickerChoices !== "function") throw new Error("synthetic provider choice policy must be testable");
 assert.equal(
@@ -546,6 +583,13 @@ const qianwenExpiredMarkup = renderToStaticMarkup(react.createElement(ProviderAc
 }));
 assert.match(qianwenExpiredMarkup, /qianwen\.connect/);
 assert.match(qianwenExpiredMarkup, /qianwen\.disconnect/, "an expired local grant must remain removable without reconnecting");
+const qianwenNoPlanMarkup = renderToStaticMarkup(react.createElement(ProviderAccountCard, {
+	provider: { id: "qwen-token-plan-cn", displayName: "Qwen", adapter: "qianwen-token-plan", qianwenAuthManaged: true, accountMode: "subscription" },
+	account: { status: "unavailable", mode: "subscription", adapter: "qianwen-token-plan", reason: "qianwen-plan-data-missing", windows: [] },
+	accountLoading: false, accountError: null, translate: translateAccount, onRetry: () => {}
+}));
+assert.equal((qianwenNoPlanMarkup.match(/account\.reason\.qianwenPlanDataMissing/g) ?? []).length, 1);
+assert.doesNotMatch(qianwenNoPlanMarkup, /account\.invalidResponse/);
 {
 	const previousFetch = globalThis.fetch;
 	let refreshes = 0;
@@ -1129,6 +1173,33 @@ if (integrationRenderer.root.findAllByProps({ "data-budget-period": "daily" }).l
 	throw new Error("configured budget state must integrate into the existing usage panel");
 }
 await act(async () => { integrationRenderer.unmount(); });
+
+// A hidden legacy selection is retained and restored only when explicitly enabled.
+const beforeScopeFetch = globalThis.fetch;
+globalThis.fetch = async (path) => {
+	if (String(path).includes("/providers")) return responseFixture({ ok: true, providers: [
+		{ id: "deepseek-official", displayName: "DeepSeek", configured: true, accountPickerDefault: true },
+		{ id: "legacy-cli", displayName: "Legacy CLI", configured: true, accountPickerDefault: false }
+	] });
+	if (String(path).includes("/account")) return responseFixture({ ok: true, account: { id: new URL(String(path), "http://test").searchParams.get("provider"), mode: "balance", status: "not-configured" } });
+	if (String(path).includes("/integrations/orcarouter")) return responseFixture({ ok: true, integration: { available: false, installed: false } });
+	return responseFixture(usageFixture);
+};
+writeSelectedProvider("legacy-cli", localStorage);
+let scopeRenderer;
+await act(async () => { scopeRenderer = TestRenderer.create(react.createElement(UsageStatsPanel, { wide: true, t: panelTranslate })); await flushPanelEffects(); });
+await act(async () => { scopeRenderer.root.findByProps({ "data-usage-stats-badge": true }).props.onClick(); await flushPanelEffects(); });
+let scopePicker = scopeRenderer.root.findByProps({ "aria-label": "account.provider" });
+assert.equal(scopePicker.props.value, "deepseek-official");
+assert.equal(scopePicker.props.children.some((item) => item.props.value === "legacy-cli"), false);
+assert.equal(readSelectedProvider(localStorage), "legacy-cli");
+const moreAccounts = scopeRenderer.root.findAllByType("label").find((label) => label.props.children?.[1] === "account.showOther");
+await act(async () => { moreAccounts.findByType("input").props.onChange({ target: { checked: true } }); await flushPanelEffects(); });
+scopePicker = scopeRenderer.root.findByProps({ "aria-label": "account.provider" });
+assert.equal(scopePicker.props.value, "legacy-cli");
+assert.equal(scopePicker.props.children.some((item) => item.props.value === "legacy-cli"), true);
+await act(async () => { scopeRenderer.unmount(); });
+globalThis.fetch = beforeScopeFetch;
 
 // A limited window can arrive without a percentage; the live control must
 // surface the warning visually and to assistive technology without inventing 0%.

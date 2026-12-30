@@ -1314,6 +1314,51 @@ console.log("IPv4/IPv6 private-address classification ok");
 	console.log("declarative incomplete balance fails closed ok");
 }
 
+// docs/declarative-wallet-holds.md — held funds are not spend, and a key cap is not the wallet.
+{
+	const monitor = {
+		adapter: "declarative", mode: "balance", usageBaseURL: "https://api.kunavo.com",
+		request: { path: "/v1/balance", auth: { type: "bearer", credentialRef: "KUNAVO_API_KEY" } },
+		extract: { remaining: "/available_usd", currencyValue: "USD" }
+	};
+	const spec = resolveAccountSpec({ id: "kunavo", displayName: "Kunavo", baseURL: "https://api.kunavo.com/v1" },
+		validateAccountConfig({ monitors: { kunavo: monitor } }));
+	const key = "synthetic-balance-fixture";
+	const wallet = { object: "balance", balance_usd: 5, reserved_usd: 3.52, available_usd: 1.48 };
+	async function readWallet(body) {
+		let calls = 0;
+		const snapshot = await queryAccount(spec, credentials({ KUNAVO_API_KEY: key }), {
+			now: () => now,
+			fetch: async (url, init) => {
+				calls += 1;
+				assert.equal(url, "https://api.kunavo.com/v1/balance");
+				assert.equal(init.method, "GET");
+				assert.equal(init.headers.authorization, `Bearer ${key}`);
+				return jsonResponse(body);
+			}
+		});
+		assert.equal(calls, 1);
+		assert.ok(!JSON.stringify(snapshot).includes(key));
+		return snapshot;
+	}
+	for (const body of [
+		wallet,
+		{ ...wallet, reserved_usd: 5, available_usd: 0 },
+		{ object: "balance", balance_usd: 100, reserved_usd: 0, available_usd: 100,
+			api_key: { monthly_limit: { limit_usd: 0, remaining_usd: 0 } } }
+	]) {
+		const snapshot = await readWallet(body);
+		assert.equal(snapshot.status, "ok");
+		assert.deepEqual(snapshot.balance, { remaining: body.available_usd, currency: "USD", unlimited: false, expiresAt: null });
+	}
+	for (const available_usd of [undefined, null, "unavailable"]) {
+		const snapshot = await readWallet({ ...wallet, available_usd });
+		assert.equal(snapshot.status, "invalid-response");
+		assert.equal(snapshot.balance, null);
+	}
+	console.log("declarative wallet excludes holds and keeps monthly caps separate ok");
+}
+
 {
 	const spec = resolveAccountSpec(relay, validateAccountConfig({ monitors: {
 		"relay-a": {

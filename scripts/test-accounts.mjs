@@ -42,6 +42,65 @@ function statusErrorFromTest(status, message) {
 
 const now = Date.parse("2026-08-15T00:00:00Z");
 
+// #203: provider-supplied synthetic /user/balance contract. The monitor must
+// use the signed wallet balance directly; total-used fallback would conceal
+// overdrafts if balance were missing. No real account, key or network access.
+{
+	const secret = "synthetic-tokenriver-wallet-secret";
+	const config = validateAccountConfig({ monitors: { tokenriver: {
+		adapter: "declarative", mode: "balance",
+		usageBaseURL: "https://api.tokenriver.cn",
+		request: { path: "/user/balance", auth: { type: "bearer", credentialRef: "TOKENRIVER_API_KEY" } },
+		extract: { root: "", valid: "/is_active", remaining: "/balance", currency: "/currency", currencyValue: "CNY" }
+	} } });
+	const spec = resolveAccountSpec({ id: "tokenriver", baseURL: "https://api.tokenriver.cn/v1" }, config);
+	const base = { is_active: true, balance: 12.34, total: 100, used: 87.66, currency: "CNY" };
+	const cases = [
+		{ name: "wallet yuan", body: base, status: "ok", remaining: 12.34 },
+		{ name: "zero is numeric", body: { ...base, balance: 0 }, status: "ok", remaining: 0 },
+		{ name: "overdraft stays negative", body: { ...base, balance: -2.5, used: 102.5 }, status: "ok", remaining: -2.5 },
+		{ name: "numeric string", body: { ...base, balance: "12.34" }, status: "ok", remaining: 12.34 },
+		{ name: "missing balance never subtracts history", body: { is_active: true, total: 100, used: 102.5, currency: "CNY" }, status: "invalid-response" },
+		{ name: "null balance is unavailable", body: { ...base, balance: null }, status: "invalid-response" },
+		{ name: "non-numeric balance", body: { ...base, balance: "unknown" }, status: "invalid-response" },
+		{ name: "inactive wallet", body: { ...base, is_active: false }, status: "invalid-response" },
+		{ name: "HTTP authentication failure", body: { error: "unauthenticated", is_active: false }, http: 401, status: "unauthorized" },
+		{ name: "HTTP permission failure", body: { error: "denied" }, http: 403, status: "unauthorized" },
+		{ name: "HTTP rate limit", body: {}, http: 429, status: "rate-limited" },
+		{ name: "credential echo", body: { ...base, currency: secret }, status: "invalid-response" }
+	];
+	for (const test of cases) {
+		const calls = [];
+		const snapshot = await queryAccount(spec, credentials({ TOKENRIVER_API_KEY: secret }), {
+			now: () => now,
+			fetch: async (url, init) => {
+				calls.push(String(url));
+				assert.equal(String(url), "https://api.tokenriver.cn/user/balance");
+				assert.equal(init.method, "GET");
+				assert.equal(init.headers.authorization, `Bearer ${secret}`);
+				return jsonResponse(test.body, test.http ?? 200);
+			}
+		});
+		assert.equal(snapshot.status, test.status, test.name);
+		assert.equal(calls.length, 1, test.name);
+		if (test.status === "ok") {
+			assert.equal(snapshot.balance.remaining, test.remaining, test.name);
+			assert.equal(snapshot.balance.currency, "CNY");
+			assert.equal(snapshot.balance.unlimited, false);
+			assert.equal(snapshot.balance.total, undefined, "wallet history is not a quota denominator");
+			assert.equal(snapshot.balance.used, undefined, "wallet history is not this key's usage");
+		} else assert.equal(snapshot.balance, null, test.name);
+		assert.ok(!JSON.stringify(snapshot).includes(secret));
+	}
+	const absent = await queryAccount(spec, credentials({}), {
+		fetch: async () => { throw new Error("missing reference must not send a request"); }
+	});
+	assert.equal(absent.status, "not-configured");
+	assert.deepEqual(absent.missingCredentials, ["TOKENRIVER_API_KEY"]);
+	console.log("TokenRiver declarative synthetic wallet contract, signed balance, missing fields and auth boundaries ok");
+}
+
+
 {
 	const service = createAccountService({
 		credentials: credentials({}),

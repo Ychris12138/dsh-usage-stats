@@ -14,6 +14,7 @@ const hash = s => createHash('sha256').update(s).digest('hex');
 const bridges = new Map([
  ['9defaf9bdd7d9ce8a28c989885633926f17ea1092ffe386510fbae3f7990992a', { version: '0.4.11', imports: 10 }],
  ['f451dd5f102704f6513b14479a101b18ffe2bcc8e19c33c1dce28eafa5fe59cd', { version: '0.4.14', imports: 9 }],
+ ['a22bc7fa5dc6b42a5b2c0b560634f0bdca2ed78c4aa5559d523198bd27b1dcd3', { version: '0.5.0', imports: 10 }],
 ]);
 const bridgeInfo = bridges.get(hash(bridge));
 assert.ok(bridgeInfo, 'Unreviewed DS Bot bridge SHA-256');
@@ -29,8 +30,18 @@ const queryAll = selector => styles.filter(e => selector.includes(':not') ? !e.h
 const doc = { body: element(), createElement: element, querySelectorAll: queryAll,
  querySelector: selector => selector.includes('data-dsb-dsh-tokens') ? styles.find(e=>e.hasAttribute('data-dsb-dsh-tokens')) ?? null : null,
  head: { append(e) { styles.push(e); }, appendChild(e) { styles.push(e); }, querySelector: selector => doc.querySelector(selector) } };
+// Explicit static-import stub, not Cordis service discovery. Accept only the
+// four array service names declared by this plugin; fail on a wider surface.
+let injectResolutions = 0;
+const fixtureInject = { resolve(deps) {
+ assert.ok(Array.isArray(deps), 'only this plugin array declaration is stubbed');
+ assert.ok(deps.every(name => ['slots','locale','sessions','modelDirectories'].includes(name)));
+ injectResolutions++;
+ return Object.fromEntries(deps.map(name => [name, { required: true }]));
+} };
 const sandbox = { React, ReactJsxRuntime: require('react/jsx-runtime'), ReactDom: require('react-dom'), ReactDomClient: require('react-dom/client'),
- Cordis: {}, DshClientStore: {}, DshClientUiSlots: {}, OwnPrimitives: {}, noteClientError: (...args) => { throw new Error('bridge swallowed failure: '+String(args[0])); },
+ bustImportUrl: () => { throw new Error('default script URL loading is outside the stubbed boundary check'); },
+ Cordis: { Inject: fixtureInject }, DshClientStore: {}, DshClientUiSlots: {}, OwnPrimitives: {}, noteClientError: (...args) => { throw new Error('bridge swallowed failure: '+String(args[0])); },
  console, document: doc, URL, AbortController, AbortSignal, setTimeout, clearTimeout,
  setInterval(fn) { const token={fn};intervals.add(token);return token; }, clearInterval: token => intervals.delete(token),
  localStorage: { getItem: key=>keys.get(key)??null, setItem:(key,value)=>keys.set(key,String(value)), removeItem:key=>keys.delete(key) },
@@ -68,6 +79,13 @@ for(let cycle=0;cycle<2;cycle++) {
  loader.invalidate('@ychris12138/dsh-usage-stats');
  assert.equal(registrations.size,0);assert.equal(dictionaries.size,0);assert.equal(intervals.size,0);assert.equal(listeners.size,0);
  assert.equal(styles.filter(e=>e.hasAttribute('data-plugin')).length,0);
+ if (bridgeInfo.version === '0.5.0') {
+  const effectsBefore = cleanups.length;
+  apply(ctx); // An invalidated generation must not mount its old apply function.
+  assert.equal(cleanups.length, effectsBefore);
+  assert.equal(registrations.size,0);assert.equal(intervals.size,0);assert.equal(listeners.size,0);
+ }
 }
 assert.equal(loads,2);
+if (bridgeInfo.version === '0.5.0') assert.ok(injectResolutions >= 2);
 console.log(`Pinned DS Bot ${bridgeInfo.version} bridge + actual candidate: load, registration, SSR badge, cleanup and reload passed with stubbed host boundaries; no Electron/account acceptance`);
